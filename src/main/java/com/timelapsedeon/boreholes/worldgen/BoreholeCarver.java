@@ -92,6 +92,33 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
         return (p.getX() >> 4) == c.getPos().x && (p.getZ() >> 4) == c.getPos().z;
     }
 
+    private static boolean exposeOre(ChunkAccess chunk, Formation f, BlockPos pos, BlockState state, int min, int max) {
+        // Keep the surface rim predominantly natural; only dress underground exposed stone.
+        double entranceY=f.cenote()? f.y()+f.radius()*0.62 : f.y();
+        if(pos.getY()>entranceY-5) return false;
+        WallOres.Ore ore=WallOres.select(pos.getX(),pos.getY(),pos.getZ(),f.salt());
+        if(ore==WallOres.Ore.NONE) return false;
+        for(Direction dir:Direction.values()) {
+            BlockPos n=pos.relative(dir);
+            if(!inChunk(chunk,n) || n.getY()<min || n.getY()>max) continue;
+            if(!f.contains(n.getX()+0.5,n.getY()+0.5,n.getZ()+0.5) || !chunk.getBlockState(n).isAir()) continue;
+            boolean deep=state.is(Blocks.DEEPSLATE);
+            BlockState result=switch(ore) {
+                case COAL -> (deep?Blocks.DEEPSLATE_COAL_ORE:Blocks.COAL_ORE).defaultBlockState();
+                case COPPER -> (deep?Blocks.DEEPSLATE_COPPER_ORE:Blocks.COPPER_ORE).defaultBlockState();
+                case IRON -> (deep?Blocks.DEEPSLATE_IRON_ORE:Blocks.IRON_ORE).defaultBlockState();
+                case GOLD -> (deep?Blocks.DEEPSLATE_GOLD_ORE:Blocks.GOLD_ORE).defaultBlockState();
+                case LAPIS -> (deep?Blocks.DEEPSLATE_LAPIS_ORE:Blocks.LAPIS_ORE).defaultBlockState();
+                case REDSTONE -> (deep?Blocks.DEEPSLATE_REDSTONE_ORE:Blocks.REDSTONE_ORE).defaultBlockState();
+                case DIAMOND -> (deep?Blocks.DEEPSLATE_DIAMOND_ORE:Blocks.DIAMOND_ORE).defaultBlockState();
+                case NONE -> state;
+            };
+            chunk.setBlockState(pos,result,false);
+            return true;
+        }
+        return false;
+    }
+
     private static void dress(ChunkAccess chunk, Formation f, int min, int max) {
         Bounds b = Bounds.of(chunk,f,min,max);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -104,6 +131,7 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
                 pos.set(x,y,z);
                 BlockState state = chunk.getBlockState(pos);
                 double roll = Formation.hash01(x,y,z,f.salt());
+                if (d>=0 && (state.is(Blocks.STONE) || state.is(Blocks.DEEPSLATE)) && exposeOre(chunk,f,pos,state,min,max)) continue;
                 if (rock(state) && d>=0 && roll<mossRate) {
                     for (Direction dir : Direction.values()) {
                         BlockPos n = pos.relative(dir);

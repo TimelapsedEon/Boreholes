@@ -1,0 +1,5 @@
+{
+  "commands.boreholes.unsupported": "Borehole prediction is only supported for noise-based terrain generators.",
+  "commands.boreholes.found": "Predicted formation near [%s, %s, %s] (%s blocks away). Verify in generated terrain.",
+  "commands.boreholes.not_found": "No matching formation candidate found within %s blocks. Try a larger radius or move farther away."
+}

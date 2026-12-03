@@ -19,5 +19,9 @@ public final class Boreholes {
 
     public Boreholes(IEventBus bus) {
         CARVERS.register(bus);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::registerCommands);
+    }
+    private void registerCommands(net.neoforged.neoforge.event.RegisterCommandsEvent event) {
+        com.timelapsedeon.boreholes.command.BoreholeLocator.register(event.getDispatcher());
     }
 }

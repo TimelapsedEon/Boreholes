@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.0.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.1.
 
 Adds rare weathered geological excavations to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.
@@ -8,7 +8,7 @@ Adds rare weathered geological excavations to newly generated Overworld terrain.
 - Rise/run ratios of 2:1, 1:1 and 1:2; depth targets halfway to the world bottom, subject to a 94-block horizontal run cap.
 - Spherical cenotes, 32–56 blocks across, surface openings and greater moss/vine density.
 - Existing noise-cave bias for cenotes, with isolated chambers allowed. Legacy cave intersections are incidental.
-- A vanilla-compatible AIR-stage carver before ore placement. Existing ore distribution is untouched.
+- A vanilla-compatible AIR-stage carver before ore placement. Normal ore generation is untouched; rare additional visible ore pockets occur on formation walls only.
 - Vanilla aquifer and replaceable-block behavior; bedrock and existing chunks are not excavated.
 - Chunk-local decoration uses vanilla moss, mossy cobblestone and vines. No custom blocks or items.
 
@@ -35,3 +35,9 @@ Use a new world; for rapid exploration a test datapack may increase probability 
 6. Confirm dedicated server startup and generation.
 
 Limitations: no guaranteed cave intersection, no explicit pool placement, no structure avoidance beyond normal carver behavior; vegetation placement avoids accessing adjacent chunks, so visible border effects should be evaluated. Custom generators that bypass vanilla carvers are not supported. Runtime and performance require in-game validation.
+
+## v0.1.1 commands and ore exposure
+
+- `/boreholes locate cenote [radius]`, `/boreholes locate shaft [radius]`, `/boreholes locate any [radius]`: operator-only, radius in chunks (default 64, maximum 96). Replays the biome's configured carver order and seed; returns a predicted entrance and approximate distance without loading chunks. Searches outward by chunk rings, not a guaranteed globally nearest formation. Predictions may differ on terrain affected by structures, changed datapacks or other mods. Previously generated chunks are not altered.
+- Sparse deterministic 3-block-cell ore pockets on exposed stone/deepslate inside the weathered shell. Common ores predominate; diamond limited to Y <= -16, other ores have broad depth bands. These are additional local ores, not a global air-exposure rule change. Existing formations are not retroactively populated.
+- Test both locator types against fresh chunks and compare exposed ore density with v0.1.0. In-game integration is not yet verified.
