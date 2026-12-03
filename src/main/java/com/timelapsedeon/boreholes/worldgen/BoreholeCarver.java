@@ -1,0 +1,137 @@
+package com.timelapsedeon.boreholes.worldgen;
+
+import java.util.List;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.CarvingMask;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.carver.CarverConfiguration;
+import net.minecraft.world.level.levelgen.carver.CarvingContext;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import org.apache.commons.lang3.mutable.MutableBoolean;
+
+public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
+    public BoreholeCarver() { super(CarverConfiguration.CODEC.codec()); }
+
+    @Override public boolean isStartChunk(CarverConfiguration config, RandomSource random) {
+        return random.nextFloat() < config.probability;
+    }
+
+    @Override public boolean carve(CarvingContext context, CarverConfiguration config, ChunkAccess chunk,
+            Function<BlockPos, Holder<Biome>> biomes, RandomSource random, Aquifer aquifer,
+            ChunkPos source, CarvingMask mask) {
+        NoiseBasedChunkGenerator generator = ((GeneratorAccess)(Object)context).boreholes$generator();
+        int minY = context.getMinGenY();
+        int maxY = minY + context.getGenDepth() - 1;
+        List<Formation> formations = FormationPlanner.plan(source.getMiddleBlockX(),source.getMiddleBlockZ(),
+            minY,generator.getSeaLevel(),random.nextLong(),
+            (x,z) -> generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,chunk,context.randomState()),
+            (x,z) -> {
+                NoiseColumn column = generator.getBaseColumn(x,z,chunk,context.randomState());
+                return y -> y >= minY && y <= maxY && column.getBlock(y).isAir();
+            });
+        boolean changed = false;
+        for (Formation formation : formations) {
+            changed |= carveFormation(context,config,chunk,biomes,aquifer,mask,formation,minY,maxY);
+        }
+        if (changed) for (Formation formation : formations) dress(chunk,formation,minY,maxY);
+        return changed;
+    }
+
+    private record Bounds(int x0,int x1,int y0,int y1,int z0,int z1) {
+        static Bounds of(ChunkAccess c, Formation f, int min, int max) {
+            ChunkPos p = c.getPos();
+            return new Bounds(Math.max(p.getMinBlockX(),(int)Math.floor(f.minX())),
+                Math.min(p.getMaxBlockX(),(int)Math.ceil(f.maxX())),
+                Math.max(min+5,(int)Math.floor(f.minY())),
+                Math.min(max-1,(int)Math.ceil(f.maxY())),
+                Math.max(p.getMinBlockZ(),(int)Math.floor(f.minZ())),
+                Math.min(p.getMaxBlockZ(),(int)Math.ceil(f.maxZ())));
+        }
+    }
+
+    private boolean carveFormation(CarvingContext ctx, CarverConfiguration cfg, ChunkAccess chunk,
+            Function<BlockPos,Holder<Biome>> biomes, Aquifer aquifer, CarvingMask mask,
+            Formation f, int min, int max) {
+        Bounds b = Bounds.of(chunk,f,min,max);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos tmp = new BlockPos.MutableBlockPos();
+        boolean changed = false;
+        for (int x=b.x0; x<=b.x1; x++) for (int z=b.z0; z<=b.z1; z++) {
+            MutableBoolean grassy = new MutableBoolean(false);
+            for (int y=b.y1; y>=b.y0; y--) {
+                if (!f.contains(x+0.5,y+0.5,z+0.5) || mask.get(x&15,y,z&15)) continue;
+                pos.set(x,y,z);
+                if (!canReplaceBlock(cfg,chunk.getBlockState(pos))) continue;
+                mask.set(x&15,y,z&15);
+                changed |= carveBlock(ctx,cfg,chunk,biomes,mask,pos,tmp,aquifer,grassy);
+            }
+        }
+        return changed;
+    }
+
+    private static boolean rock(BlockState s) {
+        return s.is(Blocks.STONE) || s.is(Blocks.COBBLESTONE) || s.is(Blocks.ANDESITE)
+            || s.is(Blocks.GRANITE) || s.is(Blocks.DIORITE) || s.is(Blocks.DEEPSLATE)
+            || s.is(Blocks.TUFF);
+    }
+
+    private static boolean inChunk(ChunkAccess c, BlockPos p) {
+        return (p.getX() >> 4) == c.getPos().x && (p.getZ() >> 4) == c.getPos().z;
+    }
+
+    private static void dress(ChunkAccess chunk, Formation f, int min, int max) {
+        Bounds b = Bounds.of(chunk,f,min,max);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        double mossRate = f.cenote() ? 0.21 : 0.085;
+        double vineRate = f.cenote() ? 0.12 : 0.035;
+        for (int x=b.x0; x<=b.x1; x++) for (int z=b.z0; z<=b.z1; z++)
+            for (int y=b.y1; y>=b.y0; y--) {
+                double d = f.field(x+0.5,y+0.5,z+0.5);
+                if (Math.abs(d)>2.5) continue;
+                pos.set(x,y,z);
+                BlockState state = chunk.getBlockState(pos);
+                double roll = Formation.hash01(x,y,z,f.salt());
+                if (rock(state) && d>=0 && roll<mossRate) {
+                    for (Direction dir : Direction.values()) {
+                        BlockPos n = pos.relative(dir);
+                        if (!inChunk(chunk,n) || n.getY()<min || n.getY()>max) continue;
+                        if (f.contains(n.getX()+0.5,n.getY()+0.5,n.getZ()+0.5)
+                                && chunk.getBlockState(n).isAir()) {
+                            chunk.setBlockState(pos,(roll<mossRate*0.33 || state.is(Blocks.DEEPSLATE)
+                                ? Blocks.MOSS_BLOCK : Blocks.MOSSY_COBBLESTONE).defaultBlockState(),false);
+                            break;
+                        }
+                    }
+                } else if (state.isAir() && d<0 && roll<vineRate) {
+                    for (Direction dir : Direction.Plane.HORIZONTAL) {
+                        BlockPos n = pos.relative(dir);
+                        if (!inChunk(chunk,n)) continue;
+                        BlockState support = chunk.getBlockState(n);
+                        if (!rock(support) && !support.is(Blocks.MOSSY_COBBLESTONE)
+                                && !support.is(Blocks.MOSS_BLOCK)) continue;
+                        BlockState vine = Blocks.VINE.defaultBlockState().setValue(VineBlock.getPropertyForFace(dir),true);
+                        int length = 2 + (int)(Formation.hash01(x,y,z,f.salt()^123L)*(f.cenote()?8:4));
+                        for (int i=0;i<length && y-i>min+5;i++) {
+                            BlockPos at = new BlockPos(x,y-i,z);
+                            if (!f.contains(x+0.5,y-i+0.5,z+0.5) || !chunk.getBlockState(at).isAir()) break;
+                            chunk.setBlockState(at,vine,false);
+                        }
+                        break;
+                    }
+                }
+            }
+    }
+}

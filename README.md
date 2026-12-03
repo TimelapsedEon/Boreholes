@@ -1,61 +1,37 @@
-# NeoForge 1.21.1 Mod Template
+# Boreholes & Cenotes
 
-A clean, buildable starting point for Minecraft Java Edition 1.21.1 mods under the `TimelapsedEon` GitHub account.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.0.
 
-The template uses Java 21, NeoForge, ModDevGradle, Gradle Wrapper, Parchment mappings, JUnit 5, and GitHub Actions. Every push and pull request is compiled and tested; successful workflow runs provide the built JAR as a downloadable artifact.
+Adds rare weathered geological excavations to newly generated Overworld terrain.
+- Single cylindrical boreholes, 10–24 blocks in diameter.
+- Groups of three parallel shafts, 18–22 blocks across and roughly 25 blocks apart.
+- Rise/run ratios of 2:1, 1:1 and 1:2; depth targets halfway to the world bottom, subject to a 94-block horizontal run cap.
+- Spherical cenotes, 32–56 blocks across, surface openings and greater moss/vine density.
+- Existing noise-cave bias for cenotes, with isolated chambers allowed. Legacy cave intersections are incidental.
+- A vanilla-compatible AIR-stage carver before ore placement. Existing ore distribution is untouched.
+- Vanilla aquifer and replaceable-block behavior; bedrock and existing chunks are not excavated.
+- Chunk-local decoration uses vanilla moss, mossy cobblestone and vines. No custom blocks or items.
 
-## Start a new mod
+## Configuration
 
-1. On GitHub, select **Use this template** and create a new repository. Do not create a conventional fork.
-2. Clone the new repository.
-3. Replace the template identity everywhere:
+The configured carver JSON in `data/boreholes/worldgen/configured_carver/excavation.json`
+controls source-chunk probability (default 0.003, around one candidate per 333 chunks before filtering).
+The biome modifier `data/boreholes/neoforge/biome_modifier/add_excavation.json` targets Overworld biomes.
+Override either with a datapack. Shapes, dressing and depth are first-pass constants.
 
-   | Template value | Replace with |
-   | --- | --- |
-   | `mod_template` | Lowercase mod ID using letters, numbers, and underscores |
-   | `Mod Template` | Human-readable mod name |
-   | `ModTemplate` | Main Java class name |
-   | `com.timelapsedeon.modtemplate` | Unique Java package and Gradle group |
-   | `com/timelapsedeon/modtemplate` | Matching Java source directory |
-   | Template description, version, authors, and license | Values for the new mod |
+## Build and testing
 
-4. Update this README for the actual project.
-5. Run the build:
+Run `./gradlew build` (Windows: `gradlew.bat build`). Download successful JAR artifacts from Actions.
+Geometry tests cover slopes, bounds, seed determinism, form variety, and cave bias.
 
-   ```bash
-   ./gradlew build
-   ```
+## In-game acceptance
 
-The distributable JAR is written to `build/libs/`.
+Use a new world; for rapid exploration a test datapack may increase probability to 0.03.
+1. Launch with no registry/mixin errors; create a new world.
+2. Explore several hundred blocks in creative/spectator mode. Find isolated shafts, parallel triples, and cenotes.
+3. Check that each shaft remains continuous across chunk borders, including across different generation orders.
+4. Inspect weathering, moss and vines, cave intersections, ore exposure and aquifer behavior.
+5. Compare terrain generation times against the same seed without the mod; check hills, coastlines, and structures.
+6. Confirm dedicated server startup and generation.
 
-On Windows, use `gradlew.bat build`.
-
-## Important files
-
-- `gradle.properties` - Minecraft, NeoForge, mappings, and mod metadata
-- `build.gradle` - build logic, run configurations, dependencies, tests, and metadata generation
-- `src/main/java` - Java source
-- `src/main/resources` - assets and data files
-- `src/main/templates/META-INF/neoforge.mods.toml` - generated NeoForge metadata template
-- `.github/workflows/build.yml` - continuous integration and downloadable JAR artifacts
-- `AGENTS.md` - engineering guidance for Codex and other coding agents
-
-## Development runs
-
-The Gradle project provides `runClient`, `runServer`, `runGameTestServer`, and `runData` configurations. IDEs that import Gradle projects can generate equivalent run configurations.
-
-The first Gradle import downloads Minecraft, NeoForge, mappings, and development dependencies. This can take several minutes.
-
-## Dependencies
-
-Add normal Maven repositories under `repositories` and dependencies under `dependencies` in `build.gradle`. Use `localRuntime` for optional mods needed only while testing.
-
-## Licensing
-
-`mod_license` defaults to `All Rights Reserved`. Choose the intended license before publishing a new mod. `TEMPLATE_LICENSE.txt` covers the upstream NeoForged MDK template files.
-
-## References
-
-- [NeoForge 1.21.1 documentation](https://docs.neoforged.net/docs/1.21.1/gettingstarted/)
-- [Official 1.21.1 ModDevGradle MDK](https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle)
-- [NeoForge project versions](https://projects.neoforged.net/neoforged/neoforge)
+Limitations: no guaranteed cave intersection, no explicit pool placement, no structure avoidance beyond normal carver behavior; vegetation placement avoids accessing adjacent chunks, so visible border effects should be evaluated. Custom generators that bypass vanilla carvers are not supported. Runtime and performance require in-game validation.

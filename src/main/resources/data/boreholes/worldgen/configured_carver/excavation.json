@@ -1,0 +1,14 @@
+{
+  "type": "boreholes:excavation",
+  "config": {
+    "probability": 0.003,
+    "y": {
+      "absolute": 64
+    },
+    "yScale": 1,
+    "lava_level": {
+      "above_bottom": 8
+    },
+    "replaceable": "#minecraft:overworld_carver_replaceables"
+  }
+}
