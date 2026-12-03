@@ -44,7 +44,9 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
             });
         boolean changed = false;
         for (Formation formation : formations) {
-            changed |= carveFormation(context,config,chunk,biomes,aquifer,mask,formation,minY,maxY);
+            boolean carved = carveFormation(context,config,chunk,biomes,aquifer,mask,formation,minY,maxY);
+            changed |= carved;
+            if (formation.giant() && formation.cenote()) fillBasin(chunk,formation,minY,maxY);
         }
         if (changed) for (Formation formation : formations) dress(chunk,formation,minY,maxY);
         return changed;
@@ -55,7 +57,7 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
             ChunkPos p = c.getPos();
             return new Bounds(Math.max(p.getMinBlockX(),(int)Math.floor(f.minX())),
                 Math.min(p.getMaxBlockX(),(int)Math.ceil(f.maxX())),
-                Math.max(min+5,(int)Math.floor(f.minY())),
+                Math.max(min+(f.giant() && !f.cenote() ? 1 : 5),(int)Math.floor(f.minY())),
                 Math.min(max-1,(int)Math.ceil(f.maxY())),
                 Math.max(p.getMinBlockZ(),(int)Math.floor(f.minZ())),
                 Math.min(p.getMaxBlockZ(),(int)Math.ceil(f.maxZ())));
@@ -74,12 +76,33 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
             for (int y=b.y1; y>=b.y0; y--) {
                 if (!f.contains(x+0.5,y+0.5,z+0.5) || mask.get(x&15,y,z&15)) continue;
                 pos.set(x,y,z);
-                if (!canReplaceBlock(cfg,chunk.getBlockState(pos))) continue;
+                BlockState old = chunk.getBlockState(pos);
+                if (old.is(Blocks.BEDROCK) || !canReplaceBlock(cfg,old)) continue;
                 mask.set(x&15,y,z&15);
                 changed |= carveBlock(ctx,cfg,chunk,biomes,mask,pos,tmp,aquifer,grassy);
             }
         }
         return changed;
+    }
+
+    /** Add a low lake only to air already present in the chamber. Existing water,
+     * lava and solid aquifer barriers are left untouched. Boundary fluids receive
+     * postprocessing so they can flow into connected caves.
+     */
+    private static void fillBasin(ChunkAccess chunk, Formation f, int min, int max) {
+        Bounds b=Bounds.of(chunk,f,min,max);
+        int waterline=Math.min(b.y1,f.poolLevel(min));
+        BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
+        for(int x=b.x0;x<=b.x1;x++) for(int z=b.z0;z<=b.z1;z++)
+            for(int y=b.y0;y<=waterline;y++) {
+                double field=f.field(x+0.5,y+0.5,z+0.5);
+                if(field>=0) continue;
+                pos.set(x,y,z);
+                if(!chunk.getBlockState(pos).isAir()) continue;
+                chunk.setBlockState(pos,Blocks.WATER.defaultBlockState(),false);
+                if(field>-2 || y==waterline || (x&15)==0 || (x&15)==15 || (z&15)==0 || (z&15)==15)
+                    chunk.markPosForPostprocessing(pos);
+            }
     }
 
     private static boolean rock(BlockState s) {
@@ -122,8 +145,8 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
     private static void dress(ChunkAccess chunk, Formation f, int min, int max) {
         Bounds b = Bounds.of(chunk,f,min,max);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        double mossRate = f.cenote() ? 0.21 : 0.085;
-        double vineRate = f.cenote() ? 0.12 : 0.035;
+        double mossRate = f.giant() && f.cenote() ? 0.28 : f.cenote() ? 0.21 : 0.085;
+        double vineRate = f.giant() && f.cenote() ? 0.17 : f.cenote() ? 0.12 : 0.035;
         for (int x=b.x0; x<=b.x1; x++) for (int z=b.z0; z<=b.z1; z++)
             for (int y=b.y1; y>=b.y0; y--) {
                 double d = f.field(x+0.5,y+0.5,z+0.5);

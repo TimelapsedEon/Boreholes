@@ -42,11 +42,50 @@ class FormationTest {
 
     @Test void caveBiasAndOceanExclusion() {
         long seed=0;
-        while(!FormationPlanner.plan(0,0,-64,63,seed,(x,z)->80,(x,z)->y->false).getFirst().cenote()) seed++;
+        while(FormationPlanner.kind(seed)!=FormationPlanner.Kind.CENOTE) seed++;
         var isolated=FormationPlanner.plan(0,0,-64,63,seed,(x,z)->80,(x,z)->y->false).getFirst();
         var connected=FormationPlanner.plan(0,0,-64,63,seed,(x,z)->80,(x,z)->y->y==80-(int)(isolated.radius()*1.7)).getFirst();
         assertTrue(connected.y()<isolated.y());
         assertTrue(FormationPlanner.plan(0,0,-64,63,seed,(x,z)->58,(x,z)->y->false).isEmpty());
+    }
+
+    @Test void depthsAndGiantVariants() {
+        boolean giantShaft=false,giantCenote=false,bedrock=false,ordinary=false;
+        // Spread seed samples across long space rather than relying on adjacent Random seeds.
+        var rng=new java.util.Random(51);
+        for(int i=0;i<12000;i++) {
+            long seed=rng.nextLong();
+            int surface=70+i%245;
+            var shapes=FormationPlanner.plan(0,0,-64,63,seed,(x,z)->surface,(x,z)->y->false);
+            for(var f:shapes) {
+                assertTrue(f.minX()>=-128 && f.maxX()<=128 && f.minZ()>=-128 && f.maxZ()<=128);
+                if(f.cenote()) {
+                    if(f.giant()) {
+                        giantCenote=true;
+                        assertTrue(f.radius()>=52 && f.radius()<=60);
+                        assertTrue(f.contains(f.x(),surface,f.z()));
+                        assertTrue(f.poolLevel(-64)>f.basinBottom());
+                        assertTrue(f.poolLevel(-64)<f.y());
+                        assertFalse(f.contains(f.x()+64.01,f.y(),f.z()));
+                    }
+                } else {
+                    double fraction=-f.dy()*f.end()/(surface+64.0);
+                    if(f.giant()) {
+                        giantShaft=true;
+                        assertEquals(-1,f.dy(),1e-9);
+                        assertEquals(0,f.dx(),1e-9);
+                        assertTrue(f.radius()>=27 && f.radius()<=30);
+                        assertTrue(fraction>=0.60-1e-9 && fraction<=1.0+1e-9);
+                        bedrock |= Math.abs(fraction-1)<1e-9;
+                    } else {
+                        ordinary=true;
+                        assertTrue(fraction>=0.40-1e-9 && fraction<=0.85+1e-9);
+                        assertTrue(f.end()*Math.hypot(f.dx(),f.dz())<=94+1e-9);
+                    }
+                }
+            }
+        }
+        assertTrue(giantShaft && giantCenote && bedrock && ordinary);
     }
 
     @Test void hashRange() {

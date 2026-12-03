@@ -30,10 +30,10 @@ public final class BoreholeLocator {
     private BoreholeLocator() {}
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var locate=Commands.literal("locate");
-        for(String kind:List.of("cenote","shaft","any")) {
+        for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft")) {
             locate.then(Commands.literal(kind)
-                .executes(c->locate(c.getSource(),kind,64))
-                .then(Commands.argument("radius",IntegerArgumentType.integer(1,96))
+                .executes(c->locate(c.getSource(),kind,kind.startsWith("giant_")?192:64))
+                .then(Commands.argument("radius",IntegerArgumentType.integer(1,256))
                     .executes(c->locate(c.getSource(),kind,IntegerArgumentType.getInteger(c,"radius")))));
         }
         dispatcher.register(Commands.literal("boreholes").requires(s->s.hasPermission(2)).then(locate));
@@ -70,8 +70,11 @@ public final class BoreholeLocator {
                     random.setLargeFeatureSeed(seed+entry.index(),pos.x,pos.z);
                     if(!entry.carver().isStartChunk(random)) continue;
                     long shapeSeed=random.nextLong();
-                    boolean cenote=new java.util.Random(shapeSeed).nextInt(100)<28;
-                    if(kind.equals("cenote")&&!cenote || kind.equals("shaft")&&cenote) continue;
+                    FormationPlanner.Kind candidate=FormationPlanner.kind(shapeSeed);
+                    boolean cenote=candidate==FormationPlanner.Kind.CENOTE || candidate==FormationPlanner.Kind.GIANT_CENOTE;
+                    if(kind.equals("cenote")&&!cenote || kind.equals("shaft")&&cenote
+                        || kind.equals("giant_cenote")&&candidate!=FormationPlanner.Kind.GIANT_CENOTE
+                        || kind.equals("giant_shaft")&&candidate!=FormationPlanner.Kind.GIANT_SHAFT) continue;
                     List<Formation> shapes=FormationPlanner.plan(pos.getMiddleBlockX(),pos.getMiddleBlockZ(),
                         Math.max(level.getMinBuildHeight(),generator.getMinY()),generator.getSeaLevel(),shapeSeed,
                         (x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise),

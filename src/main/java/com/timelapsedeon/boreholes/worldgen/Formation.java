@@ -6,9 +6,10 @@ public record Formation(double x, double y, double z, double dx, double dy, doub
     public static Formation shaft(double x, double y, double z, double azimuth,
                                   double rise, double depth, double radius, long salt) {
         double norm = Math.hypot(1, rise);
-        double h = 1 / norm, down = rise / norm;
+        double h = Double.isInfinite(rise) ? 0 : 1 / norm;
+        double down = Double.isInfinite(rise) ? 1 : rise / norm;
         return new Formation(x, y, z, h * Math.cos(azimuth), -down, h * Math.sin(azimuth),
-            -(radius + 9), Math.min(depth / down, 94 / h), radius, false, salt);
+            -(radius + 9), depth / down, radius, false, salt);
     }
 
     public static Formation cenote(double x, double surface, double z, double radius,
@@ -16,8 +17,18 @@ public record Formation(double x, double y, double z, double dx, double dy, doub
         return new Formation(x, surface - centerDepth, z, 0, 0, 0, 0, 0, radius, true, salt);
     }
 
-    // Conservative bounds, including the maximum weathering and a two-block dressing shell.
-    private double pad() { return radius + 4; }
+    public boolean giant() { return cenote ? radius >= 52 : radius >= 26; }
+
+    // Conservative bounds, including the maximum weathering and dressing shell.
+    private double pad() { return radius + (giant() ? 7 : 4); }
+
+    /** Nominal basin bottom for giant cenotes, prior to weathering. */
+    public double basinBottom() { return y - radius / 1.1; }
+
+    /** Water surface in the lowest portion of the chamber, independent of chunk order. */
+    public int poolLevel(int minY) {
+        return (int)Math.floor(Math.max(minY + 17, basinBottom() + radius * 0.27));
+    }
     public double minX() { return x + Math.min(dx * start, dx * end) - pad(); }
     public double maxX() { return x + Math.max(dx * start, dx * end) + pad(); }
     public double minY() { return y + Math.min(dy * start, dy * end) - pad(); }
@@ -30,15 +41,20 @@ public record Formation(double x, double y, double z, double dx, double dy, doub
         double a = px - x, b = py - y, c = pz - z;
         double d;
         if (cenote) {
-            d = Math.sqrt(a*a + b*b + c*c) - radius;
+            double vertical = giant() ? b*1.1 : b;
+            d = Math.sqrt(a*a + vertical*vertical + c*c) - radius;
         } else {
             double along = a*dx + b*dy + c*dz;
             double radial = Math.sqrt(Math.max(0, a*a + b*b + c*c - along*along));
             d = Math.max(radial - radius, Math.max(start - along, along - end));
         }
-        if (Math.abs(d) > 2.0) return d;
+        if (Math.abs(d) > (giant() && cenote ? 5.0 : 2.0)) return d;
         double phase = (salt & 65535L) * 0.001;
-        return d + 0.75 * Math.sin(px*0.23 + py*0.15 + phase)
+        double erosion = giant() && cenote
+            ? 2.8 * Math.sin(px*0.081 + py*0.057 + phase)
+                * Math.cos(pz*0.074 - py*0.043 + phase)
+            : 0;
+        return d + erosion + 0.75 * Math.sin(px*0.23 + py*0.15 + phase)
             * Math.sin(pz*0.27 - py*0.19 - phase)
             + 0.45 * Math.sin(px*0.71 + pz*0.53 + py*0.37 + phase);
     }
