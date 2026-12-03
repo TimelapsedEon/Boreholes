@@ -1,0 +1,46 @@
+package com.timelapsedeon.boreholes.command;
+
+import com.timelapsedeon.boreholes.worldgen.SurfaceFormation;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+
+final class SurfaceFormationLocator {
+    private SurfaceFormationLocator() {}
+    static int locate(CommandSourceStack source,String kind,int radius,NoiseBasedChunkGenerator generator) {
+        ServerLevel level=source.getLevel();
+        if(!level.dimension().equals(Level.OVERWORLD)) {
+            source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
+        }
+        var noise=level.getChunkSource().randomState();
+        int sx=(int)Math.floor(source.getPosition().x),sz=(int)Math.floor(source.getPosition().z);
+        int range=radius*16, cell=SurfaceFormation.CELL;
+        SurfaceFormation.Kind wanted=switch(kind) {
+            case "crater" -> SurfaceFormation.Kind.IMPACT;
+            case "caldera" -> SurfaceFormation.Kind.CALDERA;
+            default -> SurfaceFormation.Kind.TEPUI;
+        };
+        SurfaceFormation best=null;
+        double dist=Double.POSITIVE_INFINITY;
+        int height=0;
+        for(int cx=Math.floorDiv(sx-range,cell);cx<=Math.floorDiv(sx+range,cell);cx++)
+            for(int cz=Math.floorDiv(sz-range,cell);cz<=Math.floorDiv(sz+range,cell);cz++) {
+                var plan=SurfaceFormation.candidate(level.getSeed(),cx,cz);
+                if(plan==null || plan.kind()!=wanted) continue;
+                double d=Math.hypot(plan.x()-sx,plan.z()-sz);
+                if(d>range || d>=dist) continue;
+                int base=generator.getBaseHeight(plan.x(),plan.z(),Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
+                if(!plan.eligible(base,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight())) continue;
+                best=plan; dist=d; height=plan.target(plan.x(),plan.z(),base,base);
+            }
+        if(best==null) {
+            source.sendFailure(Component.translatable("commands.boreholes.not_found",range)); return 0;
+        }
+        int x=best.x(),z=best.z(),y=height,blocks=(int)Math.round(dist);
+        source.sendSuccess(()->Component.translatable("commands.boreholes.found",x,y,z,blocks),false);
+        return Math.max(1,blocks);
+    }
+}

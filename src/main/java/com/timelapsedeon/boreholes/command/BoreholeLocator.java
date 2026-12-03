@@ -30,7 +30,7 @@ public final class BoreholeLocator {
     private BoreholeLocator() {}
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var locate=Commands.literal("locate");
-        for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft")) {
+        for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera","tepui")) {
             locate.then(Commands.literal(kind)
                 .executes(c->locate(c.getSource(),kind,kind.startsWith("giant_")?192:64))
                 .then(Commands.argument("radius",IntegerArgumentType.integer(1,256))
@@ -44,6 +44,8 @@ public final class BoreholeLocator {
         if(!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
         }
+        if (kind.equals("crater") || kind.equals("caldera") || kind.equals("tepui"))
+            return SurfaceFormationLocator.locate(source,kind,radius,generator);
         RandomState noise=level.getChunkSource().randomState();
         ChunkPos origin=new ChunkPos(net.minecraft.core.BlockPos.containing(source.getPosition()));
         WorldgenRandom random=new WorldgenRandom(new LegacyRandomSource(0L));

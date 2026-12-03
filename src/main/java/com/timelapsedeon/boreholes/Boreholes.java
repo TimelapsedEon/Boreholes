@@ -13,12 +13,17 @@ public final class Boreholes {
     private static final DeferredRegister<WorldCarver<?>> CARVERS =
         DeferredRegister.create(Registries.CARVER, MOD_ID);
 
+    private static final DeferredRegister<net.minecraft.world.level.levelgen.feature.Feature<?>> FEATURES =
+        DeferredRegister.create(Registries.FEATURE, MOD_ID);
+
     static {
         CARVERS.register("excavation", BoreholeCarver::new);
+        FEATURES.register("surface_formation", com.timelapsedeon.boreholes.worldgen.SurfaceFormationFeature::new);
     }
 
     public Boreholes(IEventBus bus) {
         CARVERS.register(bus);
+        FEATURES.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::registerCommands);
     }
     private void registerCommands(net.neoforged.neoforge.event.RegisterCommandsEvent event) {
