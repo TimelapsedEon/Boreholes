@@ -47,8 +47,9 @@ public abstract class SurfaceStructureMixin {
             for(int cz=Math.floorDiv(box.minZ(),cell);cz<=Math.floorDiv(box.maxZ(),cell);cz++) {
                 SurfaceFormation plan=SurfaceFormation.candidate(seed,cx,cz);
                 if(plan==null || !plan.overlaps(box.minX(),box.minZ(),box.maxX(),box.maxZ())) continue;
-                int base=noiseGenerator.getBaseHeight(plan.x(),plan.z(),Heightmap.Types.OCEAN_FLOOR_WG,world,noise);
-                if(!plan.eligible(base,noiseGenerator.getSeaLevel(),world.getMinBuildHeight(),world.getMaxBuildHeight())) continue;
+                var terrain=plan.terrain((x,z)->noiseGenerator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,world,noise));
+                if(!plan.eligible(terrain,noiseGenerator.getSeaLevel(),world.getMinBuildHeight(),world.getMaxBuildHeight())) continue;
+                int base=terrain.center();
                 Holder<Biome> biome=biomeSource.getNoiseBiome(QuartPos.fromBlock(plan.x()),
                     QuartPos.fromBlock(base),QuartPos.fromBlock(plan.z()),noise.sampler());
                 var features=generator.getBiomeGenerationSettings(biome).features();

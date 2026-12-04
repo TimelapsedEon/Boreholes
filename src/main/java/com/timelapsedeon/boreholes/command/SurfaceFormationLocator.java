@@ -32,9 +32,11 @@ final class SurfaceFormationLocator {
                 if(plan==null || plan.kind()!=wanted) continue;
                 double d=Math.hypot(plan.x()-sx,plan.z()-sz);
                 if(d>range || d>=dist) continue;
-                int base=generator.getBaseHeight(plan.x(),plan.z(),Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
-                if(!plan.eligible(base,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight())) continue;
-                best=plan; dist=d; height=plan.target(plan.x(),plan.z(),base,base);
+                var terrain=plan.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
+                if(!plan.eligible(terrain,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight())) continue;
+                int base=plan.reference(terrain);
+                best=plan; dist=d; height=plan.target(plan.x(),plan.z(),base,terrain.center());
+                if(plan.lavaColumn(plan.x(),plan.z())) height=Math.max(height,plan.poolLevel(base)+1);
             }
         if(best==null) {
             source.sendFailure(Component.translatable("commands.boreholes.not_found",range)); return 0;

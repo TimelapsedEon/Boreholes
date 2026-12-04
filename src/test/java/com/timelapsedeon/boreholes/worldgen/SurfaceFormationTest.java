@@ -54,15 +54,47 @@ class SurfaceFormationTest {
         assertTrue(xs.size()>100 && zs.size()>100 && unequal);
     }
 
+    @Test void terrainEligibilityAndLakeShore() {
+        var c=new SurfaceFormation(SurfaceFormation.Kind.CALDERA,0,0,85,32,28,true,72);
+        assertFalse(c.eligible(c.terrain((x,z)->72),63,-64,320));
+        var mountain=c.terrain((x,z)->120+x/3);
+        assertTrue(c.eligible(mountain,63,-64,320));
+        int base=c.reference(mountain), level=c.poolLevel(base);
+        assertTrue(c.target(0,0,base,120)<=level);
+        int wet=0;
+        for(int x=-100;x<=100;x++) for(int z=-100;z<=100;z++) {
+            double r=c.radial(x,z);
+            int y=c.target(x,z,base,120+x/3);
+            if(c.lavaColumn(x,z) && y<=level) wet++;
+            if(r>=0.44 && r<0.48) assertTrue(y>level);
+        }
+        assertTrue(wet>100);
+        var tepui=new SurfaceFormation(SurfaceFormation.Kind.TEPUI,0,0,70,0,40,false,73);
+        assertTrue(tepui.eligible(tepui.terrain((x,z)->90+x/12),63,-64,320));
+        assertFalse(tepui.eligible(tepui.terrain((x,z)->150+x),63,-64,320));
+        assertFalse(tepui.eligible(tepui.terrain((x,z)->220),63,-64,320));
+    }
+
+    @Test void ordinaryTepuiHeights() {
+        int normal=0,rare=0;
+        for(int x=-40;x<=40;x++) for(int z=-40;z<=40;z++) {
+            var f=SurfaceFormation.candidate(123,x,z);
+            if(f==null || f.kind()!=SurfaceFormation.Kind.TEPUI) continue;
+            assertTrue(f.rise()>=25 && f.rise()<=72);
+            if(f.rise()>50) rare++; else normal++;
+        }
+        assertTrue(normal>200 && rare>0 && rare<normal/10);
+    }
+
     @Test void geometryAndRims() {
         for(var kind:SurfaceFormation.Kind.values()) {
             var f=new SurfaceFormation(kind,0,0,80,30,35,true,42);
             int center=f.target(0,0,100,100);
             if(kind==SurfaceFormation.Kind.TEPUI) {
-                assertTrue(center>=133 && center<=137);
-                assertTrue(f.target(24,0,100,100)>=133);
+                assertTrue(center>=130 && center<=140);
+                assertTrue(f.target(24,0,100,100)>=130);
             } else {
-                assertEquals(70,center);
+                assertEquals(kind==SurfaceFormation.Kind.CALDERA ? 61 : 70,center);
                 int peak=Integer.MIN_VALUE;
                 for(int x=45;x<=80;x++) peak=Math.max(peak,f.target(x,0,100,100));
                 assertTrue(peak>=110);

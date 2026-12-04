@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.carver.CarverConfiguration;
@@ -74,12 +75,24 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
         for (int x=b.x0; x<=b.x1; x++) for (int z=b.z0; z<=b.z1; z++) {
             MutableBoolean grassy = new MutableBoolean(false);
             for (int y=b.y1; y>=b.y0; y--) {
-                if (!f.contains(x+0.5,y+0.5,z+0.5) || mask.get(x&15,y,z&15)) continue;
+                if (!f.contains(x+0.5,y+0.5,z+0.5)) continue;
+                boolean core = f.giant() && !f.cenote() && f.openCore(x+0.5,y+0.5,z+0.5);
+                if (!core && mask.get(x&15,y,z&15)) continue;
                 pos.set(x,y,z);
                 BlockState old = chunk.getBlockState(pos);
                 if (old.is(Blocks.BEDROCK) || !canReplaceBlock(cfg,old)) continue;
                 mask.set(x&15,y,z&15);
-                changed |= carveBlock(ctx,cfg,chunk,biomes,mask,pos,tmp,aquifer,grassy);
+                if(core) {
+                    // Aquifers may choose fluid or air, but not a solid barrier in the core.
+                    // Already-present fluid and air are not replaceable and remain intact.
+                    BlockState next=y<=cfg.lavaLevel.resolveY(ctx) ? Blocks.LAVA.defaultBlockState()
+                        : aquifer.computeSubstance(new DensityFunction.SinglePointContext(x,y,z),-1.0);
+                    if(next==null || (!next.isAir() && next.getFluidState().isEmpty()))
+                        next=Blocks.CAVE_AIR.defaultBlockState();
+                    chunk.setBlockState(pos,next,false);
+                    chunk.markPosForPostprocessing(pos);
+                    changed=true;
+                } else changed |= carveBlock(ctx,cfg,chunk,biomes,mask,pos,tmp,aquifer,grassy);
             }
         }
         return changed;

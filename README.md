@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.4.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.5.
 
 Adds rare weathered geological excavations to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.
@@ -70,3 +70,13 @@ Acceptance: locate each type; inspect full rim, dry/lava variation, summit veget
 - Reject surface-structure starts whose bounding boxes overlap eligible surface formations with the feature enabled. Underground structures remain enabled. This may reject a structure conservatively even if only its bounding box overlaps; modded structures using other generation steps are not excluded.
 - Surface locator default radius is now 192 chunks (3072 blocks); maximum remains 256. Grid cells and independent X/Z jitter unchanged. Added tests for offset diversity, local-relative rim heights and footprint intersections.
 - Caldera and tepui geometry unchanged for controlled comparison. Existing borehole/cenote logic unchanged. Test a fresh world, preferably with the previous seed for direct comparison. Build and in-game verification are distinct; verify structures, summit holes, interior spikes, rim height, locator predictions and generation performance.
+
+## v0.1.5 test-driven refinements
+
+- Caldera and tepui eligibility uses nine deterministic noise-surface samples (center plus eight surrounding points). Shared by generator, locator, and surface-structure exclusion. Calderas require elevated terrain and meaningful relief; tepuis require moderately even land, excluding steep mountain slopes and very high plateaus. Candidate grid/seed/coordinates are unchanged; rejected candidates are no longer located.
+- Caldera rims use locally relative uplift with coherent mineral patches; lava variants excavate a secondary sloped basin and place source lava to one common elevation, bounded by a higher solid shore. Existing adjacent fluids can still interact. Dry variants add no lava.
+- Ordinary tepuis rise 25–50 blocks above the sampled surrounding reference instead of the center. Five percent retain the previous 40–72 block rise range; all receive broader foothills, angular cliff variability, coherent rock patches, and irregular summit height noise.
+- Giant vertical boreholes force a roughly 14–16-block-wide central route through replaceable aquifer barriers, even when already masked; retain the aquifer-selected liquid or air, preserve bedrock and peripheral shelves. Later structures/features or non-replaceable blocks may still intersect the route. Normal shafts and both cenote variants are unchanged.
+- End-of-biome-decoration cleanup of unsupported bushes (including grasses, flowers, saplings and double plants), snow layers and vines within eligible surface formations, with vanilla postprocessing for surviving decorations. This is limited to new worldgen; subsequent neighbor/modded feature placement is still a potential interaction to inspect.
+- Impact crater shape unchanged. Colossal ribcages deferred until these fixes are validated.
+- Same seed, fresh world recommended. Inspect giant shaft core and fluid interaction, caldera eligibility and lake shoreline, tepui proportions, and floating vegetation across the surface forms. Compile/tests do not substitute for in-game validation.

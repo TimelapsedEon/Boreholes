@@ -88,6 +88,16 @@ class FormationTest {
         assertTrue(giantShaft && giantCenote && bedrock && ordinary);
     }
 
+    @Test void onlyGiantVerticalShaftHasCore() {
+        var giant=Formation.shaft(0,90,0,0,Double.POSITIVE_INFINITY,120,30,42);
+        assertTrue(giant.openCore(0,90,0));
+        assertTrue(giant.openCore(6,-25,0));
+        assertFalse(giant.openCore(12,-25,0));
+        assertFalse(giant.openCore(0,-40,0));
+        assertFalse(Formation.cenote(0,90,0,60,35,42).openCore(0,75,0));
+        assertFalse(Formation.shaft(0,90,0,0,2,60,10,42).openCore(0,90,0));
+    }
+
     @Test void hashRange() {
         for(int x=-100;x<100;x++) {
             double h=Formation.hash01(x,42,-x,3);

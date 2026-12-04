@@ -17,6 +17,12 @@ public record Formation(double x, double y, double z, double dx, double dy, doub
         return new Formation(x, surface - centerDepth, z, 0, 0, 0, 0, 0, radius, true, salt);
     }
 
+    /** A 14–16 block wide traversable core inside giant vertical shafts only. */
+    public boolean openCore(double px,double py,double pz) {
+        return !cenote && giant() && dy < -0.999
+            && Math.hypot(px-x,pz-z)<=radius*0.26 && contains(px,py,pz);
+    }
+
     public boolean giant() { return cenote ? radius >= 52 : radius >= 26; }
 
     // Conservative bounds, including the maximum weathering and dressing shell.
