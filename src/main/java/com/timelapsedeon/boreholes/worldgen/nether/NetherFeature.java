@@ -153,24 +153,14 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                     break;
                 }
             }
-            // Top cap thickness is selected once per vertebra. Use the highest dorsal voxel
-            // in each world-vertical column so the cap follows the existing anatomical surface.
-            int[] dorsalTop=new int[256];java.util.Arrays.fill(dorsalTop,Integer.MIN_VALUE);
-            int depth=v.capDepth();
-            for(int z=sz;z<=ez;z++)for(int x=sx;x<=ex;x++)
-                for(int y=ey;y>=sy;y--){
-                    double wx=x+.5,wy=y+.5,wz=z+.5;
-                    if(v.dorsal(v.along(wx,wy,wz),v.up(wx,wy,wz),v.across(wx,wy,wz))){
-                        dorsalTop[(z-z0)*16+x-x0]=y;break;
-                    }
-                }
+            // Determine one actual voxel height for the dorsal tip, independent of chunk.
+            int top=v.dorsalTop(),depth=v.capDepth();
             for(int y=sy;y<=ey;y++)for(int z=sz;z<=ez;z++)for(int x=sx;x<=ex;x++){
                 double wx=x+.5,wy=y+.5,wz=z+.5;
                 double along=v.along(wx,wy,wz),up=v.up(wx,wy,wz),across=v.across(wx,wy,wz);
                 if(!v.shape(along,up,across))continue;
                 var pos=new BlockPos(x,y,z);if(!writable(c.getBlockState(pos)))continue;
                 double patch=Formation.hash01(Math.floorDiv(x,3),Math.floorDiv(y,3),Math.floorDiv(z,3),v.salt());
-                int top=dorsalTop[(z-z0)*16+x-x0];
                 BlockState next;
                 if(x==dripX&&y==dripY&&z==dripZ)next=Blocks.LAVA.defaultBlockState();
                 else if(top!=Integer.MIN_VALUE&&y<=top&&y>top-depth&&v.dorsal(along,up,across))

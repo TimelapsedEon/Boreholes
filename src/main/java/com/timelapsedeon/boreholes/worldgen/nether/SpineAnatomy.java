@@ -49,6 +49,18 @@ public final class SpineAnatomy {
             a/=scale;b/=scale;c/=scale;
             return b>5&&capsule(a,b,c,-.7,4.7,0,-3.1,12.3,0,2.6,.9)&&shape(a*scale,b*scale,c*scale);
         }
+        /** Highest occupied voxel around the tapered dorsal tip in world space. */
+        public int dorsalTop(){
+            double x=center.x()+scale*(-3.1*tx+12.3*ux);
+            double y=center.y()+scale*(-3.1*ty+12.3*uy);
+            double z=center.z()+scale*(-3.1*tz+12.3*uz);
+            int ix=(int)Math.floor(x),iy=(int)Math.floor(y),iz=(int)Math.floor(z);
+            for(int py=iy+3;py>=iy-5;py--)
+                for(int px=ix-4;px<=ix+4;px++)for(int pz=iz-4;pz<=iz+4;pz++)
+                    if(dorsal(along(px+.5,py+.5,pz+.5),up(px+.5,py+.5,pz+.5),across(px+.5,py+.5,pz+.5)))
+                        return py;
+            return Integer.MIN_VALUE;
+        }
         public int capDepth(){return 1+(int)(3*Formation.hash01(0,0,0,salt^0xA11L));}
         public boolean contains(double x,double y,double z){return shape(along(x,y,z),up(x,y,z),across(x,y,z));}
         public boolean drip(){return Formation.hash01(0,0,0,salt^0xD22L)<.16;}

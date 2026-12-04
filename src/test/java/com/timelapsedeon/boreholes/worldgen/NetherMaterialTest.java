@@ -13,6 +13,7 @@ class NetherMaterialTest {
             assertTrue(v.canalLining(1.3*s,2.7*s+1));
             assertFalse(v.canalLining(1.3*s,2.7*s+2.1));
             assertTrue(v.capDepth()>=1&&v.capDepth()<=3);
+            assertNotEquals(Integer.MIN_VALUE,v.dorsalTop());
             assertTrue(v.dorsal(-2*s,10*s,0));
         }
     }
