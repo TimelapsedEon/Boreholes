@@ -1,8 +1,10 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.6.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.1.9 — completed Overworld baseline (December 4, 2026).**
 
-Adds rare weathered geological excavations to newly generated Overworld terrain.
+The Overworld feature set is complete and frozen by the project owner. See [Overworld completion and handoff](docs/overworld-baseline.md) for the acceptance decision, measured performance, known limitations and scope of the next development phase. The historical version notes below describe individual revisions; earlier pending-work statements are historical, not current release blockers.
+
+Adds rare weathered geological excavations, impact craters, dry and lava calderas, tepuis and colossal ribcages to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.
 - Groups of three parallel shafts, 18–22 blocks across and roughly 25 blocks apart.
 - Rise/run ratios of 2:1, 1:1 and 1:2; axis depth 40–85% toward the world bottom. Shallower slopes are steepened when necessary to keep horizontal reach under 94 blocks; vertical fallback at extreme elevations.
@@ -105,5 +107,5 @@ Acceptance: locate each type; inspect full rim, dry/lava variation, summit veget
 ## v0.1.9 targeted optimization
 
 - Memoizes identical OCEAN_FLOOR_WG base-height queries and immutable air flags from base columns, scoped to weak RandomState identity and generator identity plus height bounds and coordinates. Each context has bounded caches (32,768 height entries, 512 air columns; at most 16 contexts). Concurrent misses may repeat a computation; no generator call runs under a cache lock. No live chunks, formation plans, geometry, RNG or actual generated block states are cached. For custom generator compatibility, `-Dboreholes.disableTerrainCache=true` restores uncached queries.
-- Excavation locator visits each ring perimeter directly in its previous traversal order; searches two extra source rings for displaced mouths, while retaining the requested distance filter. Only locator results can differ due to corrected coverage.
-- Existing formation parameters, block placement, structure and fluid policies, ore rules and fossil geometry are untouched. Headless equivalence and performance regression required before visual acceptance.
+- Excavation locator visits each ring perimeter directly in its previous traversal order; searches two extra source rings for displaced mouths, while retaining the requested distance filter. The locator can return different results due to corrected coverage; terrain-query reuse is intended to preserve generator output.
+- Existing formation parameters, block placement, structure and fluid policies, ore rules and fossil geometry are unchanged in source. Headless regression completed successfully, with improved generation times across all six tested regions. Exact block-state equivalence was not established; see the completion record.
