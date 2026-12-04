@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.5.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.6.
 
 Adds rare weathered geological excavations to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.
@@ -80,3 +80,11 @@ Acceptance: locate each type; inspect full rim, dry/lava variation, summit veget
 - End-of-biome-decoration cleanup of unsupported bushes (including grasses, flowers, saplings and double plants), snow layers and vines within eligible surface formations, with vanilla postprocessing for surviving decorations. This is limited to new worldgen; subsequent neighbor/modded feature placement is still a potential interaction to inspect.
 - Impact crater shape unchanged. Colossal ribcages deferred until these fixes are validated.
 - Same seed, fresh world recommended. Inspect giant shaft core and fluid interaction, caldera eligibility and lake shoreline, tepui proportions, and floating vegetation across the surface forms. Compile/tests do not substitute for in-game validation.
+
+## v0.1.6 hybrid terrain and geology
+
+- Preserves v0.1.5 placement, probability, eligibility, target heights and pool geometry. Uplift physically relocates a bounded upper cap (impact 16, caldera 32, tepui 26 blocks), fills the space beneath with warped coherent strata and preserves natural cap materials where suitable. Steep surfaces expose rock rather than dirt/grass striping. Cut columns retain exposed original geology; only the shallow unstable cap is rebuilt. No full-depth geological simulation.
+- Geology subsystem recognizes sampled terracotta and sandstone host materials; ordinary rock layers use stone, andesite, diorite and granite. Calderas also include basalt/tuff. Native stone/ore features still run normally.
+- Secondary ore reconstruction runs at the end of biome decoration, using a temporary chunk-local description of uplifted columns. Samples actual generated rock/ore below the rewritten interval, maps source occurrences upward, adds only the per-type density deficit and never replaces existing ores. Vanilla deepslate ores map to stone variants; modded ores require the conventional stone-host tag. Only stone-replaceable destinations are eligible. This is conservative replication, not a second execution of every registered ore feature; sparse or incompatible samples may underfill. Neighbor decoration after this pass can still affect final distributions; no cross-chunk writes or forced loads.
+- Surface-structure placement snapshots existing air/fluid inside predicted borehole/cenote geometry and above real surface mouths, then restores those voxels after the structure is placed. This preserves shelves, aquifers and village portions outside the void; underground structure placement is unaffected. Only surface-step structures are intercepted. Prediction uses the existing source-chunk locator rules and may miss custom generator integrations.
+- Added caldera_lava and caldera_dry locator filters. Colossal ribcages deferred. Fresh world required for comparisons. In-game verification and worldgen profiling remain necessary; no performance claims without measurements.

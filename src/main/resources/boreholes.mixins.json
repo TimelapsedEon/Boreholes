@@ -6,7 +6,9 @@
   "mixins": [
     "CarvingContextMixin",
     "SurfaceStructureMixin",
-    "SurfaceCleanupMixin"
+    "SurfaceCleanupMixin",
+    "ChunkDeformationMixin",
+    "StructurePlacementMixin"
   ],
   "injectors": {
     "defaultRequire": 1

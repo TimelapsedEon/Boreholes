@@ -20,7 +20,7 @@ final class SurfaceFormationLocator {
         int range=radius*16, cell=SurfaceFormation.CELL;
         SurfaceFormation.Kind wanted=switch(kind) {
             case "crater" -> SurfaceFormation.Kind.IMPACT;
-            case "caldera" -> SurfaceFormation.Kind.CALDERA;
+            case "caldera","caldera_lava","caldera_dry" -> SurfaceFormation.Kind.CALDERA;
             default -> SurfaceFormation.Kind.TEPUI;
         };
         SurfaceFormation best=null;
@@ -30,6 +30,7 @@ final class SurfaceFormationLocator {
             for(int cz=Math.floorDiv(sz-range,cell);cz<=Math.floorDiv(sz+range,cell);cz++) {
                 var plan=SurfaceFormation.candidate(level.getSeed(),cx,cz);
                 if(plan==null || plan.kind()!=wanted) continue;
+                if(kind.equals("caldera_lava")&&!plan.lava() || kind.equals("caldera_dry")&&plan.lava()) continue;
                 double d=Math.hypot(plan.x()-sx,plan.z()-sz);
                 if(d>range || d>=dist) continue;
                 var terrain=plan.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
