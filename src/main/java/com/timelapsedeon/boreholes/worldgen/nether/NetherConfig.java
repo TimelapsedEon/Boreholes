@@ -15,7 +15,7 @@ public final class NetherConfig {
         var b=new ModConfigSpec.Builder();
         HEART_SIZE=b.comment("Fixed heart model size. Change before exploring new chunks; no retrogen.")
             .defineEnum("heartSize",HeartSize.MEDIUM);
-        QUARTZ_GROWTH=b.defineInRange("quartzGrowthChance",0.40,0.0,1.0);
+        QUARTZ_GROWTH=b.defineInRange("quartzGrowthChance",0.20,0.0,1.0);
         GEODE_LAVA=b.defineInRange("geodeLavaChance",0.75,0.0,1.0);
         SPEC=b.build();
     }

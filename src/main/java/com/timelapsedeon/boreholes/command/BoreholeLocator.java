@@ -34,7 +34,7 @@ public final class BoreholeLocator {
             boolean teleport=action.equals("teleport");
             var command=Commands.literal(action);
             for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera",
-                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside","nether_heart","hell_geode","volcanic_bridge","nether_spine")) {
+                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside","nether_heart","hell_geode","volcanic_bridge","forsaken_causeway","nether_spine")) {
                 int defaultRadius=kind.startsWith("ribcage")||isNether(kind)?256:kind.startsWith("giant_")||kind.equals("crater")
                     ||kind.startsWith("caldera")||kind.equals("tepui")?192:64;
                 command.then(Commands.literal(kind).executes(c->locate(c.getSource(),kind,defaultRadius,teleport))
@@ -51,7 +51,7 @@ public final class BoreholeLocator {
                 IntegerArgumentType.getInteger(c,"y"),IntegerArgumentType.getInteger(c,"z")))))));
         dispatcher.register(root);
     }
-    private static boolean isNether(String kind){return kind.equals("nether_heart")||kind.equals("hell_geode")||kind.equals("volcanic_bridge")||kind.equals("nether_spine");}
+    private static boolean isNether(String kind){return kind.equals("nether_heart")||kind.equals("hell_geode")||kind.equals("volcanic_bridge")||kind.equals("forsaken_causeway")||kind.equals("nether_spine");}
     private record Entry(int index,ConfiguredWorldCarver<?> carver) {}
     private static int locate(CommandSourceStack source,String kind,int radius,boolean teleport) {
         ServerLevel level=source.getLevel();

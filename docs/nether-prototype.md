@@ -20,3 +20,10 @@ Status: experimental; no visual approval. End deferred. Overworld 0.1.9 remains 
 
 ## Acceptance
 Compile and tests; dedicated server launch; locate each family; inspect heart silhouette/loot/lava, all sizes, geode wall and growth, dry/filled forms, intact/damaged arches, spine length and seams. Compare fresh same-seed Overworld against 0.1.9 and confirm no unintended changes. Benchmark only after visuals.
+
+## v0.2.1 visual feedback revision
+
+- Geodes: nominal diameter 26–40; preserve pre-existing air in shell; clustered ore probability (approximately 27% before terrain filtering); quartz growth default 20%, actual same-chunk ore support required. No cross-chunk protrusions when support is across the boundary. Keep 75% partially lava-filled variants. Existing 0.2.0 config files may retain the old 0.40 setting; change to 0.20 manually before generating new terrain.
+- Spines: retain 250–500 block length, now true repeated mathematical thoracic vertebrae with flattened centrum, neural arch, subtractive canal, swept spinous process and lateral processes. 75% short rib-stub chance per side; narrow lower connections. Bone/blackstone primary palette, gilded blackstone dorsal accents and occasional underside lava. Canal geometry does not excavate surrounding terrain in buried segments.
+- Forsaken Causeway replaces volcanic bridges: shoreline-launched, rising 22–48 block deck, 7/9/11 width, patterned red Nether bricks, polished blackstone, slabs, Nether brick fences, basalt. Incomplete and damaged variants, 3x3 piers to rock and two orphaned piers following missing span. Site test: continuous perpendicular 51-block lava diameters and a 5-block grid over the same area, with deck clearance and centerline lava verified. Does not guarantee every point inside the square is lava. Locator now targets shore anchor; `volcanic_bridge` remains an alias. Bounded immutable site cache avoids repeated noise queries; no Overworld changes. Actual generation, geometry, lava flow and site frequency require validation.
+- Heart geometry, placement and treasure unchanged. No End changes. Fresh chunks required.

@@ -34,7 +34,9 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                 case HEART->heart(chunk,plan,x0,z0);
                 case GEODE->geode(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
                      Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5);
-                case BRIDGE,SPINE->segments(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
+                case BRIDGE->causeway(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
+                     Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5);
+                case SPINE->spine(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
                      Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5);
             };
         }
@@ -74,7 +76,7 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
     }
     private static boolean ore(Formation f,int x,int y,int z,long salt){
         double d=f.field(x+.5,y+.5,z+.5);
-        if(d<0||d>1.6||Formation.hash01(x,y,z,salt^0x891L)>=0.44)return false;
+        if(d<0||d>1.6||Formation.hash01(x,y,z,salt^0x891L)>=(Formation.hash01(Math.floorDiv(x,4),Math.floorDiv(y,4),Math.floorDiv(z,4),salt^0xE61L)<.4?.48:.13))return false;
         for(var dir:Direction.values())if(f.field(x+dir.getStepX()+.5,y+dir.getStepY()+.5,z+dir.getStepZ()+.5)<0)return true;
         return false;
     }
@@ -101,14 +103,14 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                     if(d<0){
                         next=p.variant()&&y<=pool?Blocks.LAVA.defaultBlockState():Blocks.CAVE_AIR.defaultBlockState();
                     }else{
-                        if(old.isAir()&&!ore(f,x,y,z,p.salt()))continue; // preserve openings, but realize planned ore sites
+                        if(old.isAir())continue; // never construct a shell across a pre-existing opening
                         next=ore(f,x,y,z,p.salt())?Blocks.NETHER_QUARTZ_ORE.defaultBlockState():
                             (d<2.2?Blocks.BLACKSTONE.defaultBlockState():Blocks.BASALT.defaultBlockState());
                     }
                     set(c,pos,next);changed=true;
                 }
         // After carving and wall placement, roll once for each eligible quartz ore.
-        // A chunk-edge support is predicted from the same geometry rather than loaded.
+        // Only actual verified supports; skip cross-chunk growth rather than inventing a support.
         int lowestAir=p.variant()?pool+1:min;
         for(int x=Math.max(x0,p.x()-pad);x<=Math.min(x0+15,p.x()+pad);x++)
             for(int z=Math.max(z0,p.z()-pad);z<=Math.min(z0+15,p.z()+pad);z++)
@@ -119,24 +121,103 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                         int a=x+dir.getStepX(),b=y+dir.getStepY(),e=z+dir.getStepZ();
                         if(!ore(f,a,b,e,p.salt())||Formation.hash01(a,b,e,p.salt()^0x998L)>=chance||
                            growthFace(f,a,b,e,p.salt(),lowestAir)!=dir.getOpposite())continue;
-                        if(a>=x0&&a<x0+16&&e>=z0&&e<z0+16&&
-                            !c.getBlockState(new BlockPos(a,b,e)).is(Blocks.NETHER_QUARTZ_ORE))continue;
+                        if(a<x0||a>=x0+16||e<z0||e>=z0+16)continue;
+                        if(!c.getBlockState(new BlockPos(a,b,e)).is(Blocks.NETHER_QUARTZ_ORE))continue;
                         set(c,pos,Blocks.QUARTZ_BLOCK.defaultBlockState());changed=true;break;
                     }
                 }
         return changed;
     }
-    private static boolean segments(ChunkAccess c,NetherPlan p,int x0,int z0,int min,int max){
-        boolean[] changed={false};boolean bone=p.kind()==NetherPlan.Kind.SPINE;
-        for(var seg:p.segments())SkeletalMath.rasterize(seg,x0,z0,min,max,(x,y,z,d,axisId)->{
-            if(d>.82&&Formation.hash01(x,y,z,p.salt())<.16)return;
-            var pos=new BlockPos(x,y,z);var old=c.getBlockState(pos);if(!writable(old))return;
-            var axis=axisId==1?Direction.Axis.X:axisId==2?Direction.Axis.Y:Direction.Axis.Z;
-            double h=Formation.hash01(x/4,y/4,z/4,p.salt()^0x999L);
-            BlockState next=bone?(h<.80?Blocks.BONE_BLOCK.defaultBlockState().setValue(RotatedPillarBlock.AXIS,axis):
-                Blocks.CALCITE.defaultBlockState()):(h<.65?Blocks.BASALT.defaultBlockState():Blocks.BLACKSTONE.defaultBlockState());
-            set(c,pos,next);changed[0]=true;
+    private static boolean spine(ChunkAccess c,NetherPlan p,int x0,int z0,int min,int max){
+        boolean[] changed={false};
+        // Thin connecting bodies lie below the canal, leaving the vertebrae distinct.
+        for(var seg:p.segments())SkeletalMath.rasterize(seg,x0,z0,min,max,(x,y,z,d,axis)->{
+            var pos=new BlockPos(x,y,z);if(!writable(c.getBlockState(pos)))return;
+            set(c,pos,Blocks.BLACKSTONE.defaultBlockState());changed[0]=true;
         });
+        for(var v:SpineAnatomy.model(p)){
+            var center=v.center();int pad=19;
+            int sx=Math.max(x0,(int)Math.floor(center.x()-pad)),ex=Math.min(x0+15,(int)Math.ceil(center.x()+pad));
+            int sz=Math.max(z0,(int)Math.floor(center.z()-pad)),ez=Math.min(z0+15,(int)Math.ceil(center.z()+pad));
+            if(sx>ex||sz>ez)continue;
+            int sy=Math.max(min,(int)Math.floor(center.y()-pad)),ey=Math.min(max,(int)Math.ceil(center.y()+pad));
+            int dripX=(int)Math.floor(center.x()),dripZ=(int)Math.floor(center.z());
+            int dripY=Integer.MIN_VALUE;
+            if(v.drip()&&dripX>=sx&&dripX<=ex&&dripZ>=sz&&dripZ<=ez){
+                for(int y=sy+1;y<=ey;y++)if(v.contains(dripX+.5,y+.5,dripZ+.5)&&
+                    !v.contains(dripX+.5,y-.5,dripZ+.5)){
+                    if(c.getBlockState(new BlockPos(dripX,y-1,dripZ)).isAir())dripY=y;
+                    break;
+                }
+            }
+            for(int y=sy;y<=ey;y++)for(int z=sz;z<=ez;z++)for(int x=sx;x<=ex;x++){
+                double wx=x+.5,wy=y+.5,wz=z+.5;
+                double along=v.along(wx,wy,wz),up=v.up(wx,wy,wz),across=v.across(wx,wy,wz);
+                if(!v.shape(along,up,across))continue;
+                var pos=new BlockPos(x,y,z);if(!writable(c.getBlockState(pos)))continue;
+                boolean outer=false;
+                for(var dir:Direction.values())if(!v.contains(wx+dir.getStepX(),wy+dir.getStepY(),wz+dir.getStepZ())){outer=true;break;}
+                double patch=Formation.hash01(Math.floorDiv(x,3),Math.floorDiv(y,3),Math.floorDiv(z,3),v.salt());
+                double local=Formation.hash01(x,y,z,v.salt()^0xA11L);
+                BlockState next;
+                if(x==dripX&&y==dripY&&z==dripZ)next=Blocks.LAVA.defaultBlockState();
+                else if(up>5*v.scale()&&Math.abs(across)<2.8*v.scale()&&local<.18)
+                    next=Blocks.GILDED_BLACKSTONE.defaultBlockState();
+                else if(patch<(outer?.70:.30))next=Blocks.BONE_BLOCK.defaultBlockState().setValue(
+                    RotatedPillarBlock.AXIS,up>5*v.scale()?Direction.Axis.Y:
+                    Math.abs(v.tx())>Math.abs(v.tz())?Direction.Axis.X:Direction.Axis.Z);
+                else next=Blocks.BLACKSTONE.defaultBlockState();
+                set(c,pos,next);changed[0]=true;
+            }
+        }
         return changed[0];
+    }
+    private static boolean masonry(ChunkAccess c,BlockPos pos,BlockState state,boolean allowLava){
+        var old=c.getBlockState(pos);
+        if(!writable(old)&&!(allowLava&&old.is(Blocks.LAVA)))return false;
+        set(c,pos,state);return true;
+    }
+    private static boolean causeway(ChunkAccess c,NetherPlan p,int x0,int z0,int min,int max){
+        int dx=(int)Math.round(Math.cos(p.yaw())),dz=(int)Math.round(Math.sin(p.yaw()));
+        int half=CausewayGeometry.width(p.salt())/2;boolean changed=false;
+        for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
+            int u=(x-p.x())*dx+(z-p.z())*dz,v=-(x-p.x())*dz+(z-p.z())*dx;
+            if(u<-3||u>CausewayGeometry.lastSupport(p.extent())+1||Math.abs(v)>half)continue;
+            int y=p.y()+CausewayGeometry.rise(u);
+            // 3x3 piers continue past the break, descending into lava to solid rock.
+            int pier=(int)Math.round(u/10.0)*10;
+            if(pier>=0&&pier<=CausewayGeometry.lastSupport(p.extent())&&Math.abs(u-pier)<=1&&Math.abs(v)<=1){
+                boolean orphan=pier>p.extent();
+                int cap=Math.min(max,p.y()+CausewayGeometry.rise(pier)-2-
+                    (orphan?(int)(Formation.hash01(pier,0,0,p.salt())*5):0));
+                for(int py=cap;py>=min;py--){
+                    var pos=new BlockPos(x,py,z);var old=c.getBlockState(pos);
+                    if(!old.isAir()&&!old.is(Blocks.LAVA)){
+                        if(natural(old))changed|=masonry(c,pos,Blocks.POLISHED_BLACKSTONE.defaultBlockState(),false);
+                        break;
+                    }
+                    BlockState stone=py==cap?Blocks.POLISHED_BLACKSTONE.defaultBlockState():
+                        Math.floorMod(py,6)==0?Blocks.RED_NETHER_BRICKS.defaultBlockState():
+                        Math.floorMod(py,6)==1?Blocks.BASALT.defaultBlockState():Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+                    changed|=masonry(c,pos,stone,true);
+                }
+            }
+            if(!CausewayGeometry.deck(p,u,v)||y-2<min||y+1>max)continue;
+            changed|=masonry(c,new BlockPos(x,y-1,z),
+                (Math.floorMod(u,5)==0?Blocks.BASALT:Blocks.POLISHED_BLACKSTONE).defaultBlockState(),true);
+            BlockState top=Math.abs(v)==half?Blocks.POLISHED_BLACKSTONE_SLAB.defaultBlockState():
+                (v==0||Math.floorMod(u,6)==0?Blocks.RED_NETHER_BRICKS:Blocks.POLISHED_BLACKSTONE).defaultBlockState();
+            changed|=masonry(c,new BlockPos(x,y,z),top,true);
+            if(CausewayGeometry.rail(p,u,v)){
+                var pos=new BlockPos(x,y+1,z);
+                var fence=Blocks.NETHER_BRICK_FENCE.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.FenceBlock.NORTH,dz!=0&&CausewayGeometry.rail(p,u-dz,v)&&CausewayGeometry.rise(u)==CausewayGeometry.rise(u-dz))
+                    .setValue(net.minecraft.world.level.block.FenceBlock.SOUTH,dz!=0&&CausewayGeometry.rail(p,u+dz,v)&&CausewayGeometry.rise(u)==CausewayGeometry.rise(u+dz))
+                    .setValue(net.minecraft.world.level.block.FenceBlock.WEST,dx!=0&&CausewayGeometry.rail(p,u-dx,v)&&CausewayGeometry.rise(u)==CausewayGeometry.rise(u-dx))
+                    .setValue(net.minecraft.world.level.block.FenceBlock.EAST,dx!=0&&CausewayGeometry.rail(p,u+dx,v)&&CausewayGeometry.rise(u)==CausewayGeometry.rise(u+dx));
+                if(masonry(c,pos,fence,false)){changed=true;c.markPosForPostprocessing(pos);}
+            }
+        }
+        return changed;
     }
 }
