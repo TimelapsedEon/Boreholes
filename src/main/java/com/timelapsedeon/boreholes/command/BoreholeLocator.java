@@ -29,31 +29,48 @@ import net.minecraft.world.level.levelgen.carver.ConfiguredWorldCarver;
 public final class BoreholeLocator {
     private BoreholeLocator() {}
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var locate=Commands.literal("locate");
-        for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera","caldera_lava","caldera_dry","tepui")) {
-            locate.then(Commands.literal(kind)
-                .executes(c->locate(c.getSource(),kind,kind.startsWith("giant_") || kind.equals("crater") || kind.startsWith("caldera") || kind.equals("tepui") ? 192 : 64))
-                .then(Commands.argument("radius",IntegerArgumentType.integer(1,256))
-                    .executes(c->locate(c.getSource(),kind,IntegerArgumentType.getInteger(c,"radius")))));
+        var root=Commands.literal("boreholes").requires(source->source.hasPermission(2));
+        for(String action:List.of("locate","teleport")) {
+            boolean teleport=action.equals("teleport");
+            var command=Commands.literal(action);
+            for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera",
+                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside")) {
+                int defaultRadius=kind.startsWith("ribcage")?256:kind.startsWith("giant_")||kind.equals("crater")
+                    ||kind.startsWith("caldera")||kind.equals("tepui")?192:64;
+                command.then(Commands.literal(kind).executes(c->locate(c.getSource(),kind,defaultRadius,teleport))
+                    .then(Commands.argument("radius",IntegerArgumentType.integer(1,512))
+                    .executes(c->locate(c.getSource(),kind,IntegerArgumentType.getInteger(c,"radius"),teleport))));
+            }
+            root.then(command);
         }
-        dispatcher.register(Commands.literal("boreholes").requires(s->s.hasPermission(2)).then(locate));
+        root.then(Commands.literal("arrive")
+            .then(Commands.argument("x",IntegerArgumentType.integer(-30000000,30000000))
+            .then(Commands.argument("y",IntegerArgumentType.integer(-2048,4096))
+            .then(Commands.argument("z",IntegerArgumentType.integer(-30000000,30000000))
+            .executes(c->FormationArrival.arrive(c.getSource(),IntegerArgumentType.getInteger(c,"x"),
+                IntegerArgumentType.getInteger(c,"y"),IntegerArgumentType.getInteger(c,"z")))))));
+        dispatcher.register(root);
     }
     private record Entry(int index,ConfiguredWorldCarver<?> carver) {}
-    private static int locate(CommandSourceStack source,String kind,int radius) {
+    private static int locate(CommandSourceStack source,String kind,int radius,boolean teleport) {
         ServerLevel level=source.getLevel();
         if(!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
         }
+        if(!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+            source.sendFailure(Component.translatable("commands.boreholes.unsupported"));return 0;
+        }
+        if(kind.startsWith("ribcage")) return RibcageLocator.locate(source,kind,radius,generator,teleport);
         if (kind.equals("crater") || kind.startsWith("caldera") || kind.equals("tepui"))
-            return SurfaceFormationLocator.locate(source,kind,radius,generator);
+            return SurfaceFormationLocator.locate(source,kind,radius,generator,teleport);
         RandomState noise=level.getChunkSource().randomState();
         ChunkPos origin=new ChunkPos(net.minecraft.core.BlockPos.containing(source.getPosition()));
         WorldgenRandom random=new WorldgenRandom(new LegacyRandomSource(0L));
         Map<Holder<Biome>,List<Entry>> cache=new HashMap<>();
         long seed=level.getSeed();
+        Formation nearest=null;
+        double best=Double.POSITIVE_INFINITY;
         for(int ring=0;ring<=radius;ring++) {
-            Formation nearest=null;
-            double best=Double.POSITIVE_INFINITY;
             for(int dx=-ring;dx<=ring;dx++) for(int dz=-ring;dz<=ring;dz++) {
                 if(Math.max(Math.abs(dx),Math.abs(dz))!=ring) continue;
                 ChunkPos pos=new ChunkPos(origin.x+dx,origin.z+dz);
@@ -88,17 +105,18 @@ public final class BoreholeLocator {
                         });
                     for(Formation f:shapes) {
                         double distance=Math.hypot(f.x()-source.getPosition().x,f.z()-source.getPosition().z);
-                        if(distance<best) { best=distance; nearest=f; }
+                        if(distance<=radius*16.0&&distance<best) { best=distance; nearest=f; }
                     }
                 }
             }
-            if(nearest!=null) {
-                int x=(int)Math.floor(nearest.x()),z=(int)Math.floor(nearest.z());
-                int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
-                int distance=(int)Math.round(best);
-                source.sendSuccess(()->Component.translatable("commands.boreholes.found",x,y,z,distance),false);
-                return distance;
-            }
+            // Triple-shaft mouths may be offset by up to 25 blocks from their source.
+            // Continue until the next ring cannot contain a closer mouth.
+            if(nearest!=null&&best<=Math.max(0,(ring+1)*16-16-26)) break;
+        }
+        if(nearest!=null) {
+            int x=(int)Math.floor(nearest.x()),z=(int)Math.floor(nearest.z());
+            int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
+            return FormationArrival.report(source,x,y,z,(int)Math.round(best),teleport);
         }
         source.sendFailure(Component.translatable("commands.boreholes.not_found",radius*16)); return 0;
     }

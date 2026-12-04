@@ -19,6 +19,7 @@ public final class Boreholes {
     static {
         CARVERS.register("excavation", BoreholeCarver::new);
         FEATURES.register("surface_formation", com.timelapsedeon.boreholes.worldgen.SurfaceFormationFeature::new);
+        FEATURES.register("ribcage", com.timelapsedeon.boreholes.worldgen.fossil.RibcageFeature::new);
     }
 
     public Boreholes(IEventBus bus) {

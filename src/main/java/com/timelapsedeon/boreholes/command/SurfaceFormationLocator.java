@@ -10,7 +10,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 
 final class SurfaceFormationLocator {
     private SurfaceFormationLocator() {}
-    static int locate(CommandSourceStack source,String kind,int radius,NoiseBasedChunkGenerator generator) {
+    static int locate(CommandSourceStack source,String kind,int radius,NoiseBasedChunkGenerator generator,boolean teleport) {
         ServerLevel level=source.getLevel();
         if(!level.dimension().equals(Level.OVERWORLD)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
@@ -43,7 +43,6 @@ final class SurfaceFormationLocator {
             source.sendFailure(Component.translatable("commands.boreholes.not_found",range)); return 0;
         }
         int x=best.x(),z=best.z(),y=height,blocks=(int)Math.round(dist);
-        source.sendSuccess(()->Component.translatable("commands.boreholes.found",x,y,z,blocks),false);
-        return Math.max(1,blocks);
+        return FormationArrival.report(source,x,y,z,blocks,teleport);
     }
 }
