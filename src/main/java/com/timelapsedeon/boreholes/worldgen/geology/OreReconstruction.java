@@ -17,10 +17,6 @@ import net.neoforged.neoforge.common.Tags;
 public final class OreReconstruction {
     private OreReconstruction() {}
     private record Candidate(BlockPos pos,Block ore) {}
-    public static int deficit(int referenceOre,int referenceRock,int targetRock,int existing) {
-        if(referenceRock<=0||targetRock<=0) return 0;
-        return Math.max(0,(int)Math.round((double)referenceOre*targetRock/referenceRock)-existing);
-    }
     private static Block stoneVariant(BlockState s) {
         if(s.is(Blocks.DEEPSLATE_COAL_ORE)) return Blocks.COAL_ORE;
         if(s.is(Blocks.DEEPSLATE_COPPER_ORE)) return Blocks.COPPER_ORE;
@@ -64,7 +60,7 @@ public final class OreReconstruction {
             }
         }
         for(var entry:reference.entrySet())
-            quota.put(entry.getKey(),deficit(entry.getValue(),referenceRock,targetRock,
+            quota.put(entry.getKey(),GeologyMath.deficit(entry.getValue(),referenceRock,targetRock,
                 existing.getOrDefault(entry.getKey(),0)));
         int placed=0;
         // Traversal order is fixed by the terrain record; no mutable world RNG or neighbor reads.

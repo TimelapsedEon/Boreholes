@@ -1,6 +1,6 @@
 package com.timelapsedeon.boreholes.worldgen.geology;
 
-import com.timelapsedeon.boreholes.worldgen.Formation;
+import com.timelapsedeon.boreholes.worldgen.geology.GeologyMath.Layer;
 import com.timelapsedeon.boreholes.worldgen.SurfaceFormation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
@@ -11,23 +11,6 @@ import net.neoforged.neoforge.common.Tags;
 public final class Strata {
     private Strata() {}
     public enum Host { STONE, TERRACOTTA, SANDSTONE }
-    public enum Layer { STONE, ANDESITE, DIORITE, GRANITE, BASALT, TUFF }
-    public static int layerIndex(int x,int y,int z,int uplift,long salt) {
-        // Tilt and warp gently; taper the displacement toward the surrounding ground.
-        double warp=4.0*SurfaceFormation.noise(x/45.0,z/45.0,salt)
-            +1.5*SurfaceFormation.noise(x/17.0,z/17.0,salt^0x7BL);
-        double tilted=y-uplift*0.45+warp;
-        return (int)Math.floor(tilted/5.5);
-    }
-    public static Layer layer(int index,long salt,boolean volcanic) {
-        double roll=Formation.hash01(0,index,0,salt^0xB4A9L);
-        if(volcanic && roll<0.22) return Layer.BASALT;
-        if(volcanic && roll<0.40) return Layer.TUFF;
-        if(roll<0.53) return Layer.STONE;
-        if(roll<0.70) return Layer.ANDESITE;
-        if(roll<0.85) return Layer.DIORITE;
-        return Layer.GRANITE;
-    }
     public static boolean sandstone(BlockState s) {
         return s.is(Blocks.SANDSTONE)||s.is(Blocks.RED_SANDSTONE);
     }
@@ -52,8 +35,8 @@ public final class Strata {
     }
     public static BlockState material(SurfaceFormation plan,Host host,BlockState[] cap,
             int x,int y,int z,int uplift) {
-        int index=layerIndex(x,y,z,uplift,plan.salt());
-        Layer layer=layer(index,plan.salt(),plan.kind()==SurfaceFormation.Kind.CALDERA);
+        int index=GeologyMath.layerIndex(x,y,z,uplift,plan.salt());
+        Layer layer=GeologyMath.layer(index,plan.salt(),plan.kind()==SurfaceFormation.Kind.CALDERA);
         if(layer==Layer.BASALT) return Blocks.BASALT.defaultBlockState();
         if(layer==Layer.TUFF) return Blocks.TUFF.defaultBlockState();
         if(host==Host.TERRACOTTA) {
