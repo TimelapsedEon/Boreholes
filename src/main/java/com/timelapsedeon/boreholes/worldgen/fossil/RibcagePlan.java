@@ -39,7 +39,7 @@ public record RibcagePlan(int x,int z,int length,int width,int height,int pairs,
     }
     public boolean overlaps(int x0,int z0,int x1,int z1) {
         int nx=Math.max(x0,Math.min(x,x1)),nz=Math.max(z0,Math.min(z,z1));
-        return Math.hypot(nx-x,nz-z)<=BOUND;
+        return Math.hypot(nx-x,nz-z)<=BOUND; // Overworld candidate policy, not a rasterizer limit.
     }
     public int base(HeightSampler sampler,int sea,int min,int max) {
         int center=sampler.height(x,z),lo=center,hi=center,sum=center;

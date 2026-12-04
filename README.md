@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.1.9 — completed Overworld baseline (December 4, 2026).**
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.2.0 — experimental Nether prototype.** The completed Overworld baseline remains v0.1.9. See [Nether prototype](docs/nether-prototype.md).
 
 The Overworld feature set is complete and frozen by the project owner. See [Overworld completion and handoff](docs/overworld-baseline.md) for the acceptance decision, measured performance, known limitations and scope of the next development phase. The historical version notes below describe individual revisions; earlier pending-work statements are historical, not current release blockers.
 

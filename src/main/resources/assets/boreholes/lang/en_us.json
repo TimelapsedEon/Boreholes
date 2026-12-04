@@ -6,5 +6,7 @@
   "commands.boreholes.clickable_found": "Predicted formation near %s (%s blocks away).",
   "commands.boreholes.player_only": "Formation teleportation requires an Overworld player.",
   "commands.boreholes.no_arrival": "No safe arrival position found.",
-  "commands.boreholes.arrived": "Teleported near formation at X %s, Z %s."
+  "commands.boreholes.arrived": "Teleported near formation at X %s, Z %s.",
+  "commands.boreholes.nether_found": "Predicted Nether formation center: [%s, %s, %s]. Use spectator mode to inspect.",
+  "commands.boreholes.nether_spectator": "Nether prototype teleport requires spectator mode."
 }

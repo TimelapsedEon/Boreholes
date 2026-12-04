@@ -55,10 +55,7 @@ public final class RibcageFeature extends Feature<NoneFeatureConfiguration> {
             byte axis=(byte)(Math.abs(dx)>=Math.abs(dy)&&Math.abs(dx)>=Math.abs(dz)?1:Math.abs(dy)>=Math.abs(dz)?2:3);
             if(sx<=ex&&sz<=ez) for(int y=sy;y<=ey;y++) for(int z=sz;z<=ez;z++) for(int x=sx;x<=ex;x++) {
                 double ax=x+0.5-a.x(),ay=y+0.5-a.y(),az=z+0.5-a.z();
-                double along=len2==0?0:Math.max(0,Math.min(1,(ax*dx+ay*dy+az*dz)/len2));
-                double rx=ax-dx*along,ry=ay-dy*along,rz=az-dz*along;
-                double radius=seg.ra()+(seg.rb()-seg.ra())*along;
-                double d=(rx*rx+ry*ry+rz*rz)/(radius*radius);
+                double d=SkeletalMath.distance(ax,ay,az,dx,dy,dz,len2,seg.ra(),seg.rb());
                 if(d>1) continue;
                 int index=(y-low)*256+(z-z0)*16+x-x0;
                 if(d>=distance[index]) continue;

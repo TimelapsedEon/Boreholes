@@ -19,10 +19,12 @@ public final class Boreholes {
     static {
         CARVERS.register("excavation", BoreholeCarver::new);
         FEATURES.register("surface_formation", com.timelapsedeon.boreholes.worldgen.SurfaceFormationFeature::new);
+        FEATURES.register("nether_formation", com.timelapsedeon.boreholes.worldgen.nether.NetherFeature::new);
         FEATURES.register("ribcage", com.timelapsedeon.boreholes.worldgen.fossil.RibcageFeature::new);
     }
 
-    public Boreholes(IEventBus bus) {
+    public Boreholes(IEventBus bus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, com.timelapsedeon.boreholes.worldgen.nether.NetherConfig.SPEC);
         CARVERS.register(bus);
         FEATURES.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::registerCommands);
