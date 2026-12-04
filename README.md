@@ -1,8 +1,22 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.2.2 — Nether material, fluid and command revision.** The completed Overworld baseline remains v0.1.9. See [Nether prototype](docs/nether-prototype.md).
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.2.2 — completed Overworld + Nether baseline.** One JAR contains both dimensions. See [Nether completion and handoff](docs/nether-baseline.md) and the [historical Nether development notes](docs/nether-prototype.md).
 
-The Overworld feature set is complete and frozen by the project owner. See [Overworld completion and handoff](docs/overworld-baseline.md) for the acceptance decision, measured performance, known limitations and scope of the next development phase. The historical version notes below describe individual revisions; earlier pending-work statements are historical, not current release blockers.
+The Overworld and Nether feature sets are complete and frozen by the project owner. The End is deferred to a separate development phase. See [Overworld completion and handoff](docs/overworld-baseline.md) for the acceptance decision, measured performance, known limitations and scope of the next development phase. The historical version notes below describe individual revisions; earlier pending-work statements are historical, not current release blockers.
+
+## Current release — installation and commands
+
+Install the single `boreholes-0.2.2.jar` from a successful main-branch build in the mods folder (client and server as applicable). Remove older Boreholes JARs. Generation applies only to new chunks; no retrogen. Existing prototype configs may retain `quartzGrowthChance = 0.40`; set it to the accepted 0.20 if desired.
+
+Nether formations: floating hearts, Hell Geodes, colossal anatomical spines and Forsaken Causeways. Hearts have fixed size-selectable models and hidden treasure. Geodes preserve cavern breaches and account for external lava. Spines retain walkable canals, polished blackstone linings, bone/blackstone anatomy, gilded dorsal tips and basalt connections. Causeways rise from lava-lake shores with patterned masonry and abandoned columns.
+
+Current operator commands (supersede historical syntax below):
+- `/boreholes locate <kind> [radius]` and `/boreholes teleport <kind> [radius]`.
+- Radius in blocks, default 8192, allowed 51–16384. Exclude centers within 50 horizontal blocks and recent per-player results. Clickable locate coordinates use the exact-coordinate teleport form.
+- Nether kinds: `nether_heart`, `hell_geode`, `nether_spine`, `forsaken_causeway`. Nether teleport requires spectator mode. Overworld retains its safe arrival policy.
+- Removed `arrive` and `volcanic_bridge`.
+
+## Overworld features
 
 Adds rare weathered geological excavations, impact craters, dry and lava calderas, tepuis and colossal ribcages to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.

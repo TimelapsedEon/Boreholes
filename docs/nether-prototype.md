@@ -1,5 +1,5 @@
-# Nether prototype v0.2.0
-Status: experimental; no visual approval. End deferred. Overworld 0.1.9 remains the reference.
+# Nether development history (v0.2.0–v0.2.2)
+Historical notes: superseded by the accepted [Nether baseline](nether-baseline.md). Earlier experimental defaults and pending checks below are historical, not current release instructions.
 
 ## Agreed designs
 - Floating biological heart: identical shape for each selected size; polished blackstone and nether brick exterior; one seed-selected lower exterior lava source; either 3 gold blocks or 1 gold plus 1 ancient debris. Small 11x15x9, medium 19x23x15 (default), large 27x33x21. Prefer Basalt Deltas. No entities/custom blocks.

@@ -49,3 +49,7 @@ The tests cover one seed and six selected regions, not all worlds, generator con
 Nether and End development will be undertaken separately. No dimensional designs or implementation have been approved in this completion record. Preserve Overworld procedural diversity, locations, rarity, geometry, materials, ore rules, weathering and environmental interactions. Keep the tested Overworld engine as the reference; no speculative optimizations, broad caching redesigns or additional optimization cycles unless a concrete defect or demonstrated bottleneck warrants revisiting the decision. Design new dimensional formation behavior explicitly rather than assuming Overworld rules transfer.
 
 The diagnostic audit branches are separate from production and should not be merged wholesale into the release branch.
+
+## Combined release handoff (December 4, 2026)
+
+The Overworld reference remains v0.1.9. The owner visually checked Overworld ribcages during Nether development and reported no variation. The v0.2.2 combined build shares skeletal math extracted from the original implementation and updates command navigation across both dimensions; no intentional Overworld formation geometry, placement, rarity, weathering or material changes. Exact block-state equivalence for the combined build has not been established. See [Nether completion and handoff](nether-baseline.md). Both dimensions are frozen for the next, separate End development phase.
