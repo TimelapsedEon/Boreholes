@@ -117,8 +117,9 @@ public record RibcagePlan(int x,int z,int length,int width,int height,int pairs,
         if(level+blend>-0.18) return Material.CALCITE;
         return Material.DIORITE;
     }
-    /** Alternating one-block intervals along the centerline, with stable phase per rib. */
-    public static boolean glowing(double arc,int id) {
-        return ((int)Math.floor(arc+0.5)+id)%2==0;
+    /** Retain three of every five former alternating core positions (30% of centerline steps). */
+    public static boolean glowing(int phase) {
+        int step=Math.floorMod(phase,10);
+        return step==0||step==4||step==8;
     }
 }

@@ -43,8 +43,19 @@ class RibcageTest {
             assertEquals(Integer.MIN_VALUE,p.base((x,z)->45,63,-64,320));
         }
     }
-    @Test void alternatingCorePolicy() {
-        for(int id=0;id<20;id++) for(int i=0;i<100;i++)
-            assertNotEquals(RibcagePlan.glowing(i,id),RibcagePlan.glowing(i+1,id));
+    @Test void reducedCorePolicy() {
+        for(int offset=0;offset<10;offset++) {
+            int oldCount=0,newCount=0;
+            for(int phase=offset;phase<offset+100;phase++) {
+                if((phase&1)==0) oldCount++;
+                if(RibcagePlan.glowing(phase)) {
+                    newCount++;
+                    assertEquals(0,phase&1);
+                    assertFalse(RibcagePlan.glowing(phase+1));
+                }
+            }
+            assertEquals(50,oldCount);
+            assertEquals(30,newCount);
+        }
     }
 }

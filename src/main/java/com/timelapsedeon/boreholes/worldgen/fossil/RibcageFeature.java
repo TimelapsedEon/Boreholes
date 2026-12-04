@@ -36,10 +36,10 @@ public final class RibcageFeature extends Feature<NoneFeatureConfiguration> {
         if(high<low) return false;
         int size=(high-low+1)*256;
         float[] distance=new float[size]; Arrays.fill(distance,Float.POSITIVE_INFINITY);
-        byte[] material=new byte[size]; // 0 empty, 1-3 bone axes, 4 calcite, 5 diorite, 6 glowstone
+        byte[] material=new byte[size]; // 0 empty, 1-3 bone axes, 4 calcite, 5 diorite; luminous core tracked separately
         boolean[] core=new boolean[size];
         // A rib's centerline is discretized into actual block positions. Each new
-        // center voxel advances the alternating phase exactly once, including at chunk edges.
+        // center voxel advances the phase exactly once, including at chunk edges.
         int lastId=-1,lastX=0,lastY=0,lastZ=0,phase=0;
         for(var seg:model.segments()) {
             var a=seg.a(); var b=seg.b();
@@ -73,7 +73,7 @@ public final class RibcageFeature extends Feature<NoneFeatureConfiguration> {
                 int x=(int)Math.floor(a.x()+dx*u),y=(int)Math.floor(a.y()+dy*u),z=(int)Math.floor(a.z()+dz*u);
                 if(x==lastX&&y==lastY&&z==lastZ) continue;
                 lastX=x;lastY=y;lastZ=z;
-                boolean glow=(phase++&1)==0;
+                boolean glow=RibcagePlan.glowing(phase++);
                 if(glow&&x>=x0&&x<x0+16&&z>=z0&&z<z0+16&&y>=low&&y<=high)
                     core[(y-low)*256+(z-z0)*16+x-x0]=true;
             }
@@ -92,7 +92,7 @@ public final class RibcageFeature extends Feature<NoneFeatureConfiguration> {
             // buried portions replace actual rock and sediment, not open cave passages.
             if(old.hasBlockEntity()||!old.getFluidState().isEmpty()||old.is(Blocks.BEDROCK)
                 ||(old.isAir()&&y<surface[col])||(!old.isAir()&&!Strata.natural(old))) continue;
-            var next=core[index]?Blocks.GLOWSTONE.defaultBlockState():switch(m) {
+            var next=core[index]?Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState():switch(m) {
                 case 1,2,3 -> Blocks.BONE_BLOCK.defaultBlockState().setValue(RotatedPillarBlock.AXIS,
                     m==1?Direction.Axis.X:m==2?Direction.Axis.Y:Direction.Axis.Z);
                 case 4 -> Blocks.CALCITE.defaultBlockState();
