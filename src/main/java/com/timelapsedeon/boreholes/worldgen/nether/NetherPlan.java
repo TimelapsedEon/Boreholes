@@ -26,12 +26,17 @@ public record NetherPlan(Kind kind,int x,int y,int z,int extent,double yaw,long 
     }
     public static NetherPlan candidate(long seed,Kind k,int cx,int cz,NoiseBasedChunkGenerator gen,
             LevelHeightAccessor level,RandomState noise) {
+        return candidate(seed,k,cx,cz,gen,level,noise,null,null);
+    }
+    public static NetherPlan candidate(long seed,Kind k,int cx,int cz,NoiseBasedChunkGenerator gen,
+            LevelHeightAccessor level,RandomState noise,Integer chunkX,Integer chunkZ) {
         var r=new Random(seed^((long)(k.ordinal()+1)*0x9E3779B97F4A7C15L)^
                          (cx*341873128712L)^(cz*132897987541L));
         if(r.nextDouble()>=0.65) return null;
         int margin=k.bound+2;
         int x=cx*k.cell+margin+r.nextInt(k.cell-2*margin);
         int z=cz*k.cell+margin+r.nextInt(k.cell-2*margin);
+        if(chunkX!=null&&(x+k.bound<chunkX||x-k.bound>chunkX+15||z+k.bound<chunkZ||z-k.bound>chunkZ+15))return null;
         int low=Math.max(level.getMinBuildHeight(),gen.getMinY())+6;
         int high=Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-7;
         if(high-low<48) return null;
@@ -40,6 +45,10 @@ public record NetherPlan(Kind kind,int x,int y,int z,int extent,double yaw,long 
         var size=NetherConfig.HEART_SIZE.get();
         int extent=switch(k){case HEART->size.height;case GEODE->18+r.nextInt(11);
             case BRIDGE->65+r.nextInt(96);case SPINE->250+r.nextInt(251);};
+        if(k==Kind.SPINE) {
+            int y=Math.max(low+15,Math.min(high-15,gen.getSeaLevel()+18+r.nextInt(26)));
+            return new NetherPlan(k,x,y,z,extent,yaw,salt,false,size);
+        }
         var column=gen.getBaseColumn(x,z,level,noise);
         if(k==Kind.HEART) {
             int half=size.height/2, best=-1, span=0;
@@ -79,12 +88,22 @@ public record NetherPlan(Kind kind,int x,int y,int z,int extent,double yaw,long 
         if(k==Kind.BRIDGE) {
             int sea=gen.getSeaLevel();
             int y=Math.max(low+10,Math.min(high-28,sea+8+r.nextInt(13)));
-            // Require open space at midspan; buried ends are intentional.
+            // Require open midspan and one rock anchor. The other end can bury or terminate freely.
             if(!column.getBlock(y+12).isAir())return null;
+            boolean anchored=false;
+            for(int side:new int[]{-1,1}){
+                int px=x+(int)Math.round(side*extent*.5*Math.cos(yaw));
+                int pz=z+(int)Math.round(side*extent*.5*Math.sin(yaw));
+                var end=gen.getBaseColumn(px,pz,level,noise);
+                for(int dy=-4;dy<=4;dy++){
+                    var block=end.getBlock(y+dy);
+                    if(!block.isAir()&&block.getFluidState().isEmpty()){anchored=true;break;}
+                }
+            }
+            if(!anchored)return null;
             return new NetherPlan(k,x,y,z,extent,yaw,salt,r.nextDouble()<0.33,size);
         }
-        int y=Math.max(low+15,Math.min(high-15,gen.getSeaLevel()+18+r.nextInt(26)));
-        return new NetherPlan(k,x,y,z,extent,yaw,salt,false,size);
+        return null;
     }
     public Formation geode(){return Formation.cenote(x,y,z,extent,0,salt);}
     private static double sq(double v){return v*v;}
@@ -119,16 +138,18 @@ public record NetherPlan(Kind kind,int x,int y,int z,int extent,double yaw,long 
     public List<Segment> segments() {
         var r=new Random(salt);var out=new ArrayList<Segment>();
         if(kind==Kind.SPINE) {
-            int count=Math.max(25,extent/9);
+            int count=Math.max(20,extent/13);
             for(int i=0;i<count;i++){
-                double t=i/(double)(count-1),delta=2.5/extent;
-                Point a=spine(Math.max(0,t-delta)),b=spine(Math.min(1,t+delta));
-                double rad=6+r.nextDouble()*5;
+                double t=i/(double)(count-1);
+                Point center=spine(t);
+                double rad=4.0+r.nextDouble()*1.8, cross=3+r.nextDouble()*3;
+                Point a=new Point(center.x()-cross*Math.sin(yaw),center.y(),center.z()+cross*Math.cos(yaw));
+                Point b=new Point(center.x()+cross*Math.sin(yaw),center.y(),center.z()-cross*Math.cos(yaw));
                 out.add(new Segment(a,b,rad,rad,false,-1,0));
                 if(i+1<count)out.add(new Segment(spine(t),spine((i+1.0)/(count-1)),3.0,3.0,false,-1,0));
                 for(int side:new int[]{-1,1})if(r.nextDouble()<0.35) {
-                    double u=(t-.5)*extent;Point p=spine(t);
-                    double stub=rad+2+r.nextDouble()*5;
+                    Point p=spine(t);
+                    double stub=cross+rad+2+r.nextDouble()*4;
                     Point q=new Point(p.x()-side*stub*Math.sin(yaw),p.y()-3-r.nextDouble()*3,
                                       p.z()+side*stub*Math.cos(yaw));
                     out.add(new Segment(p,q,3,1.5,true,i*2+(side+1)/2,0));
