@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.3.
+Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. Version 0.1.4.
 
 Adds rare weathered geological excavations to newly generated Overworld terrain.
 - Single cylindrical boreholes, 10–24 blocks in diameter.
@@ -62,3 +62,11 @@ Three landforms in two new families, independent of existing excavation selectio
 - Existing borehole/cenote code and probabilities unchanged; their aquifer barrier issue is intentionally not addressed in this version.
 
 Acceptance: locate each type; inspect full rim, dry/lava variation, summit vegetation, chunk boundaries, nearby caves/structures, and worldgen cost. Confirm existing formation commands and generation still work.
+
+## v0.1.4 surface-generation fixes
+
+- Impact craters now accommodate local terrain, then apply a bowl and local ejecta uplift. The rim rises 4–9 blocks; radius and depression ranges remain unchanged. Outer rim heights are bounded relative to the original local ground rather than the center height.
+- Removed the whole-column veto on non-natural blocks. Terrain shaping replaces blocks in new chunks within the transformation only, preserves bedrock and deeper caves, clears obsolete protrusions and stabilizes the top three blocks where a cut intersects a cave. No existing world edits or retrogen.
+- Reject surface-structure starts whose bounding boxes overlap eligible surface formations with the feature enabled. Underground structures remain enabled. This may reject a structure conservatively even if only its bounding box overlaps; modded structures using other generation steps are not excluded.
+- Surface locator default radius is now 192 chunks (3072 blocks); maximum remains 256. Grid cells and independent X/Z jitter unchanged. Added tests for offset diversity, local-relative rim heights and footprint intersections.
+- Caldera and tepui geometry unchanged for controlled comparison. Existing borehole/cenote logic unchanged. Test a fresh world, preferably with the previous seed for direct comparison. Build and in-game verification are distinct; verify structures, summit holes, interior spikes, rim height, locator predictions and generation performance.

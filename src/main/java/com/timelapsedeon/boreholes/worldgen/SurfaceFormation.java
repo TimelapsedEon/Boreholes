@@ -18,7 +18,7 @@ public record SurfaceFormation(Kind kind, int x, int z, int radius, int depth, i
         int z=cellZ*CELL+128+rng.nextInt(256);
         return switch(kind) {
             case IMPACT -> new SurfaceFormation(kind,x,z,44+rng.nextInt(27),12+rng.nextInt(13),
-                7+rng.nextInt(9),false,rng.nextLong());
+                4+rng.nextInt(6),false,rng.nextLong());
             case CALDERA -> new SurfaceFormation(kind,x,z,70+rng.nextInt(27),25+rng.nextInt(16),
                 20+rng.nextInt(19),rng.nextBoolean(),rng.nextLong());
             case TEPUI -> new SurfaceFormation(kind,x,z,55+rng.nextInt(31),0,
@@ -26,8 +26,12 @@ public record SurfaceFormation(Kind kind, int x, int z, int radius, int depth, i
         };
     }
     public boolean intersects(int minX,int minZ) {
-        int cx=Math.max(minX,Math.min(x,minX+15));
-        int cz=Math.max(minZ,Math.min(z,minZ+15));
+        return overlaps(minX,minZ,minX+15,minZ+15);
+    }
+    /** Conservative footprint test for structure bounding boxes, including weathering. */
+    public boolean overlaps(int minX,int minZ,int maxX,int maxZ) {
+        int cx=Math.max(minX,Math.min(x,maxX));
+        int cz=Math.max(minZ,Math.min(z,maxZ));
         return Math.hypot(cx-x,cz-z)<=radius*1.18;
     }
     public static double smooth(double a,double b,double v) {
@@ -53,10 +57,15 @@ public record SurfaceFormation(Kind kind, int x, int z, int radius, int depth, i
         double blend;
         switch(kind) {
             case IMPACT -> {
-                // Bowl, rounded ejecta ridge, then smooth return to surrounding terrain.
-                height=base-depth*(1-smooth(0,0.70,r))
-                    +rise*(smooth(0.57,0.77,r)-smooth(0.77,1.0,r));
-                blend=1-smooth(0.82,1.0,r);
+                // First accommodate uneven terrain, only toward the interior.
+                // Bound leveling so a high center cannot produce a wall across a valley.
+                double adjustment=Math.max(-depth*0.5,Math.min(depth*0.5,base-original));
+                double accommodated=original+adjustment*(1-smooth(0.15,0.60,r));
+                // Second apply the impact bowl and a shallow, locally relative ejecta rim.
+                double bowl=depth*(1-smooth(0,0.68,r));
+                double rim=rise*(smooth(0.54,0.73,r)-smooth(0.73,1.0,r));
+                height=accommodated-bowl+rim;
+                blend=1;
             }
             case CALDERA -> {
                 // Broad deep floor, steep inner wall, thick rising rim.

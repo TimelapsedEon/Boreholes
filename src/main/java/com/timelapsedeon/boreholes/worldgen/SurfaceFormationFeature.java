@@ -1,7 +1,6 @@
 package com.timelapsedeon.boreholes.worldgen;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
@@ -46,36 +45,35 @@ public final class SurfaceFormationFeature extends Feature<NoneFeatureConfigurat
             int pool=plan.lavaColumn(x,z)?Math.min(max-2,plan.poolLevel(base)):Integer.MIN_VALUE;
             if(target==original && pool<target) continue;
 
-            // Protect non-terrain materials and block entities. Avoid cutting built structures
-            // or replacing unusual blocks in a modded terrain column.
-            int low=Math.min(target,original);
-            int high=Math.min(max-1,Math.max(Math.max(target,original),pool));
-            boolean safe=true;
-            for(int y=low-1;y<=high;y++) {
-                pos.set(x,y,z);
-                if(!natural(chunk.getBlockState(pos)) || chunk.getBlockEntity(pos)!=null) {
-                    safe=false; break;
-                }
-            }
-            if(!safe) continue;
-
+            // New terrain only. Never let an ore, vegetation or other isolated block veto
+            // the entire column. Rebuild the desired surface, leaving deeper caves intact.
             if(target<original) {
                 for(int y=target;y<original;y++) {
                     pos.set(x,y,z);
-                    chunk.setBlockState(pos,Blocks.AIR.defaultBlockState(),false);
+                    replace(chunk,pos,Blocks.AIR.defaultBlockState());
                 }
             } else if(target>original) {
-                // Fill from the current surface upward, preserving underlying cave volumes.
                 for(int y=original;y<target;y++) {
                     pos.set(x,y,z);
-                    chunk.setBlockState(pos,material(plan,x,y,z,target,r),false);
+                    replace(chunk,pos,material(plan,x,y,z,target,r));
                 }
             }
-            // Dress cut surfaces and the old ground under new rims.
-            pos.set(x,target-1,z);
-            if(natural(chunk.getBlockState(pos)) && !chunk.getBlockState(pos).isAir()
-                && chunk.getBlockState(pos).getFluidState().isEmpty()) {
-                chunk.setBlockState(pos,material(plan,x,target-1,z,target,r),false);
+            // Clear old non-fluid protrusions above the remodeled surface; keep adjacent
+            // water and lava able to flow. WORLD_SURFACE_WG includes non-solid blocks.
+            int top=level.getHeight(Heightmap.Types.WORLD_SURFACE_WG,x,z);
+            for(int y=Math.max(target,original);y<Math.min(max,top);y++) {
+                pos.set(x,y,z);
+                BlockState old=chunk.getBlockState(pos);
+                if(!old.isAir() && old.getFluidState().isEmpty())
+                    replace(chunk,pos,Blocks.AIR.defaultBlockState());
+            }
+            // Stabilize only the top of a cut column if the target intersects a cave.
+            // Underlying cave volume is not filled wholesale.
+            for(int y=target-3;y<target;y++) {
+                pos.set(x,y,z);
+                BlockState old=chunk.getBlockState(pos);
+                if(y==target-1 || old.isAir() || !old.getFluidState().isEmpty())
+                    replace(chunk,pos,material(plan,x,y,z,target,r));
             }
             // A contained central lava pool only on selected calderas; no lava in dry variants.
             if(pool>=target) {
@@ -99,12 +97,11 @@ public final class SurfaceFormationFeature extends Feature<NoneFeatureConfigurat
         return changed;
     }
 
-    private static boolean natural(BlockState s) {
-        return s.isAir() || s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.DIRT)
-            || s.is(BlockTags.SAND) || s.is(Blocks.GRAVEL) || s.is(Blocks.CLAY)
-            || s.is(Blocks.SNOW) || s.is(Blocks.SNOW_BLOCK) || s.is(Blocks.ICE)
-            || s.is(Blocks.WATER) || s.is(Blocks.LAVA) || s.is(Blocks.COBBLESTONE)
-            || s.is(Blocks.MOSS_BLOCK) || s.is(Blocks.MOSSY_COBBLESTONE) || s.is(Blocks.VINE);
+    private static void replace(ChunkAccess chunk,BlockPos pos,BlockState next) {
+        BlockState old=chunk.getBlockState(pos);
+        if(old.is(Blocks.BEDROCK) || old==next) return;
+        if(old.hasBlockEntity()) chunk.removeBlockEntity(pos);
+        chunk.setBlockState(pos,next,false);
     }
 
     private static BlockState material(SurfaceFormation plan,int x,int y,int z,int target,double r) {

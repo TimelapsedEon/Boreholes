@@ -4,7 +4,8 @@
   "package": "com.timelapsedeon.boreholes.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "CarvingContextMixin"
+    "CarvingContextMixin",
+    "SurfaceStructureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

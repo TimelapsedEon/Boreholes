@@ -32,7 +32,7 @@ public final class BoreholeLocator {
         var locate=Commands.literal("locate");
         for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera","tepui")) {
             locate.then(Commands.literal(kind)
-                .executes(c->locate(c.getSource(),kind,kind.startsWith("giant_")?192:64))
+                .executes(c->locate(c.getSource(),kind,kind.startsWith("giant_") || kind.equals("crater") || kind.equals("caldera") || kind.equals("tepui") ? 192 : 64))
                 .then(Commands.argument("radius",IntegerArgumentType.integer(1,256))
                     .executes(c->locate(c.getSource(),kind,IntegerArgumentType.getInteger(c,"radius")))));
         }

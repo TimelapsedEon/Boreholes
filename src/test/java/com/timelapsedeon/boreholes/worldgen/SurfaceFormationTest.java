@@ -26,6 +26,34 @@ class SurfaceFormationTest {
         assertTrue(impact>100 && caldera>100 && tepui>100 && wet>50 && dry>50);
     }
 
+    @Test void impactRimsFollowLocalGround() {
+        var f=new SurfaceFormation(SurfaceFormation.Kind.IMPACT,0,0,64,20,8,false,42);
+        for(int x=-80;x<=80;x++) for(int z=-80;z<=80;z++) {
+            double r=f.radial(x,z);
+            int ground=80+(x+80)/2;
+            int target=f.target(x,z,155,ground);
+            if(r>=0.68) assertTrue(target-ground<=8, "rim may not become an absolute-height wall");
+            if(r>=1) assertEquals(ground,target);
+            if(r<0.54) assertTrue(target-ground<=10);
+        }
+        assertEquals(135,f.target(0,0,155,155));
+        assertTrue(f.overlaps(-10,-10,10,10));
+        assertFalse(f.overlaps(150,150,170,170));
+    }
+
+    @Test void offsetsAreIndependentAndWithinCells() {
+        java.util.Set<Integer> xs=new java.util.HashSet<>(),zs=new java.util.HashSet<>();
+        boolean unequal=false;
+        for(int cx=-20;cx<=20;cx++) for(int cz=-20;cz<=20;cz++) {
+            var f=SurfaceFormation.candidate(42,cx,cz);
+            if(f==null)continue;
+            int x=Math.floorMod(f.x(),512),z=Math.floorMod(f.z(),512);
+            assertTrue(x>=128 && x<384 && z>=128 && z<384);
+            xs.add(x);zs.add(z);unequal|=x!=z;
+        }
+        assertTrue(xs.size()>100 && zs.size()>100 && unequal);
+    }
+
     @Test void geometryAndRims() {
         for(var kind:SurfaceFormation.Kind.values()) {
             var f=new SurfaceFormation(kind,0,0,80,30,35,true,42);
