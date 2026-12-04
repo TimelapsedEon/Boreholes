@@ -45,26 +45,12 @@ public final class RibcageFeature extends Feature<NoneFeatureConfiguration> {
             var a=seg.a(); var b=seg.b();
             double dx=b.x()-a.x(),dy=b.y()-a.y(),dz=b.z()-a.z();
             double len2=dx*dx+dy*dy+dz*dz;
-            double pad=Math.max(seg.ra(),seg.rb())+0.5;
-            int sx=Math.max(x0,(int)Math.floor(Math.min(a.x(),b.x())-pad));
-            int ex=Math.min(x0+15,(int)Math.floor(Math.max(a.x(),b.x())+pad));
-            int sz=Math.max(z0,(int)Math.floor(Math.min(a.z(),b.z())-pad));
-            int ez=Math.min(z0+15,(int)Math.floor(Math.max(a.z(),b.z())+pad));
-            int sy=Math.max(low,(int)Math.floor(Math.min(a.y(),b.y())-pad));
-            int ey=Math.min(high,(int)Math.floor(Math.max(a.y(),b.y())+pad));
-            byte axis=(byte)(Math.abs(dx)>=Math.abs(dy)&&Math.abs(dx)>=Math.abs(dz)?1:Math.abs(dy)>=Math.abs(dz)?2:3);
-            if(sx<=ex&&sz<=ez) for(int y=sy;y<=ey;y++) for(int z=sz;z<=ez;z++) for(int x=sx;x<=ex;x++) {
-                double ax=x+0.5-a.x(),ay=y+0.5-a.y(),az=z+0.5-a.z();
-                double along=len2==0?0:Math.max(0,Math.min(1,(ax*dx+ay*dy+az*dz)/len2));
-                double rx=ax-dx*along,ry=ay-dy*along,rz=az-dz*along;
-                double radius=seg.ra()+(seg.rb()-seg.ra())*along;
-                double d=(rx*rx+ry*ry+rz*rz)/(radius*radius);
-                if(d>1) continue;
+            SkeletalMath.rasterize(seg,x0,z0,low,high,(x,y,z,d,axis)->{
                 int index=(y-low)*256+(z-z0)*16+x-x0;
-                if(d>=distance[index]) continue;
+                if(d>=distance[index]) return;
                 distance[index]=(float)d;
                 material[index]=switch(plan.material(x,y,z,base)) { case BONE -> axis; case CALCITE -> 4; case DIORITE -> 5; };
-            }
+            });
             if(!seg.rib()) {lastId=-1;continue;}
             if(seg.id()!=lastId) {lastId=seg.id();phase=seg.id()&1;lastX=Integer.MIN_VALUE;}
             int steps=Math.max(1,(int)Math.ceil(Math.sqrt(len2)*5));

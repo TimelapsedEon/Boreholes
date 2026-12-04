@@ -34,29 +34,29 @@ public final class BoreholeLocator {
             boolean teleport=action.equals("teleport");
             var command=Commands.literal(action);
             for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera",
-                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside")) {
-                int defaultRadius=kind.startsWith("ribcage")?256:kind.startsWith("giant_")||kind.equals("crater")
-                    ||kind.startsWith("caldera")||kind.equals("tepui")?192:64;
+                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside","nether_heart","hell_geode","forsaken_causeway","nether_spine")) {
+                int defaultRadius=8192;
                 command.then(Commands.literal(kind).executes(c->locate(c.getSource(),kind,defaultRadius,teleport))
-                    .then(Commands.argument("radius",IntegerArgumentType.integer(1,512))
+                    .then(Commands.argument("radius",IntegerArgumentType.integer(51,16384))
                     .executes(c->locate(c.getSource(),kind,IntegerArgumentType.getInteger(c,"radius"),teleport))));
             }
+            if(teleport) command.then(Commands.argument("x",IntegerArgumentType.integer(-30000000,30000000))
+                .then(Commands.argument("y",IntegerArgumentType.integer(-2048,4096))
+                .then(Commands.argument("z",IntegerArgumentType.integer(-30000000,30000000))
+                .executes(c->FormationArrival.arrive(c.getSource(),IntegerArgumentType.getInteger(c,"x"),
+                    IntegerArgumentType.getInteger(c,"y"),IntegerArgumentType.getInteger(c,"z"))))));
             root.then(command);
         }
-        root.then(Commands.literal("arrive")
-            .then(Commands.argument("x",IntegerArgumentType.integer(-30000000,30000000))
-            .then(Commands.argument("y",IntegerArgumentType.integer(-2048,4096))
-            .then(Commands.argument("z",IntegerArgumentType.integer(-30000000,30000000))
-            .executes(c->FormationArrival.arrive(c.getSource(),IntegerArgumentType.getInteger(c,"x"),
-                IntegerArgumentType.getInteger(c,"y"),IntegerArgumentType.getInteger(c,"z")))))));
         dispatcher.register(root);
     }
+    private static boolean isNether(String kind){return kind.equals("nether_heart")||kind.equals("hell_geode")||kind.equals("forsaken_causeway")||kind.equals("nether_spine");}
     private record Entry(int index,ConfiguredWorldCarver<?> carver) {}
     private static int locate(CommandSourceStack source,String kind,int radius,boolean teleport) {
         ServerLevel level=source.getLevel();
         if(!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
         }
+        if(isNether(kind)) return NetherLocator.locate(source,kind,radius,generator,teleport);
         if(!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported"));return 0;
         }
@@ -71,7 +71,7 @@ public final class BoreholeLocator {
         Formation nearest=null;
         double best=Double.POSITIVE_INFINITY;
         // The source can be outside the radius while an offset mouth is inside it.
-        int sourceRadius=radius+2;
+        int sourceRadius=(radius+15)/16+2;
         for(int ring=0;ring<=sourceRadius;ring++) {
             for(int index=0;index<RingTraversal.size(ring);index++) {
                 long offset=RingTraversal.offset(ring,index);
@@ -105,7 +105,7 @@ public final class BoreholeLocator {
                             Math.min(level.getMaxBuildHeight(),generator.getMinY()+generator.getGenDepth())));
                     for(Formation f:shapes) {
                         double distance=Math.hypot(f.x()-source.getPosition().x,f.z()-source.getPosition().z);
-                        if(distance<=radius*16.0&&distance<best) { best=distance; nearest=f; }
+                        if(distance<=radius&&distance<best&&SearchHistory.eligible(source,kind,(int)Math.floor(f.x()),(int)Math.floor(f.z()),teleport)) { best=distance; nearest=f; }
                     }
                 }
             }
@@ -116,8 +116,8 @@ public final class BoreholeLocator {
         if(nearest!=null) {
             int x=(int)Math.floor(nearest.x()),z=(int)Math.floor(nearest.z());
             int y=TerrainQueries.height(generator,x,z,level,noise);
-            return FormationArrival.report(source,x,y,z,(int)Math.round(best),teleport);
+            return FormationArrival.report(source,kind,x,y,z,(int)Math.round(best),teleport);
         }
-        source.sendFailure(Component.translatable("commands.boreholes.not_found",radius*16)); return 0;
+        source.sendFailure(Component.translatable("commands.boreholes.not_found",radius)); return 0;
     }
 }
