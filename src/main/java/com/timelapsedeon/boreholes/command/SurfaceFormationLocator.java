@@ -1,11 +1,12 @@
 package com.timelapsedeon.boreholes.command;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import com.timelapsedeon.boreholes.worldgen.SurfaceFormation;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 
 final class SurfaceFormationLocator {
@@ -33,7 +34,7 @@ final class SurfaceFormationLocator {
                 if(kind.equals("caldera_lava")&&!plan.lava() || kind.equals("caldera_dry")&&plan.lava()) continue;
                 double d=Math.hypot(plan.x()-sx,plan.z()-sz);
                 if(d>range || d>=dist) continue;
-                var terrain=plan.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
+                var terrain=plan.terrain((x,z)->TerrainQueries.height(generator,x,z,level,noise));
                 if(!plan.eligible(terrain,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight())) continue;
                 int base=plan.reference(terrain);
                 best=plan; dist=d; height=plan.target(plan.x(),plan.z(),base,terrain.center());

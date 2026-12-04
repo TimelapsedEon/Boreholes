@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.mixin;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import com.timelapsedeon.boreholes.worldgen.SurfaceFormation;
 import java.util.function.Predicate;
 import net.minecraft.core.Holder;
@@ -14,7 +16,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -47,7 +48,7 @@ public abstract class SurfaceStructureMixin {
             for(int cz=Math.floorDiv(box.minZ(),cell);cz<=Math.floorDiv(box.maxZ(),cell);cz++) {
                 SurfaceFormation plan=SurfaceFormation.candidate(seed,cx,cz);
                 if(plan==null || !plan.overlaps(box.minX(),box.minZ(),box.maxX(),box.maxZ())) continue;
-                var terrain=plan.terrain((x,z)->noiseGenerator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,world,noise));
+                var terrain=plan.terrain((x,z)->TerrainQueries.height(noiseGenerator,x,z,world,noise));
                 if(!plan.eligible(terrain,noiseGenerator.getSeaLevel(),world.getMinBuildHeight(),world.getMaxBuildHeight())) continue;
                 int base=terrain.center();
                 Holder<Biome> biome=biomeSource.getNoiseBiome(QuartPos.fromBlock(plan.x()),

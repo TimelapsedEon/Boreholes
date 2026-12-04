@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.worldgen.fossil;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import com.timelapsedeon.boreholes.worldgen.Formation;
 import com.timelapsedeon.boreholes.worldgen.SurfaceFormation;
 import net.minecraft.core.QuartPos;
@@ -10,7 +12,6 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 
@@ -18,7 +19,7 @@ public final class RibcagePlacement {
     private RibcagePlacement() {}
     public static int base(RibcagePlan plan,long seed,NoiseBasedChunkGenerator generator,
             LevelHeightAccessor level,RandomState noise) {
-        int base=plan.base((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise),
+        int base=plan.base((x,z)->TerrainQueries.height(generator,x,z,level,noise),
             generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight());
         if(base==Integer.MIN_VALUE) return base;
         var biome=generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(plan.x()),QuartPos.fromBlock(base),
@@ -35,7 +36,7 @@ public final class RibcagePlacement {
             for(int cz=Math.floorDiv(plan.z()-b,cell);cz<=Math.floorDiv(plan.z()+b,cell);cz++) {
                 var other=SurfaceFormation.candidate(seed,cx,cz);
                 if(other==null||!other.overlaps(plan.x()-b,plan.z()-b,plan.x()+b,plan.z()+b)) continue;
-                var terrain=other.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
+                var terrain=other.terrain((x,z)->TerrainQueries.height(generator,x,z,level,noise));
                 if(other.eligible(terrain,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight()))
                     return Integer.MIN_VALUE;
             }

@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.worldgen;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -30,7 +32,7 @@ public final class SurfaceCleanup {
             Math.floorDiv(z0,SurfaceFormation.CELL));
         if(plan==null || !plan.intersects(x0,z0)) return;
         var noise=level.getLevel().getChunkSource().randomState();
-        var terrain=plan.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
+        var terrain=plan.terrain((x,z)->TerrainQueries.height(generator,x,z,level,noise));
         int min=level.getMinBuildHeight(),max=level.getMaxBuildHeight();
         if(!plan.eligible(terrain,generator.getSeaLevel(),min,max)) return;
         var featureKey=ResourceKey.create(Registries.PLACED_FEATURE,

@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.worldgen.terrain;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import com.timelapsedeon.boreholes.worldgen.BoreholeCarver;
 import com.timelapsedeon.boreholes.worldgen.Formation;
 import com.timelapsedeon.boreholes.worldgen.FormationPlanner;
@@ -17,7 +19,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
@@ -58,9 +59,8 @@ public final class ExcavationStructureCleanup {
                 if(!entry.carver().isStartChunk(random)) continue;
                 var planned=FormationPlanner.plan(cp.getMiddleBlockX(),cp.getMiddleBlockZ(),min,
                     generator.getSeaLevel(),random.nextLong(),
-                    (x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise),
-                    (x,z)->{var column=generator.getBaseColumn(x,z,level,noise);
-                        return y->y>=min&&y<max&&column.getBlock(y).isAir();});
+                    (x,z)->TerrainQueries.height(generator,x,z,level,noise),
+                    (x,z)->TerrainQueries.airColumn(generator,x,z,level,noise,min,max));
                 for(var shape:planned) if(shape.minX()<=x1&&shape.maxX()>=x0
                     &&shape.minZ()<=z1&&shape.maxZ()>=z0) shapes.add(shape);
             }
@@ -75,7 +75,7 @@ public final class ExcavationStructureCleanup {
             int sz=Math.max(z0,Math.max(structure.minZ(),(int)Math.floor(shape.minZ())));
             int ez=Math.min(z1,Math.min(structure.maxZ(),(int)Math.ceil(shape.maxZ())));
             for(int x=sx;x<=ex;x++) for(int z=sz;z<=ez;z++) {
-                int surface=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
+                int surface=TerrainQueries.height(generator,x,z,level,noise);
                 // Only extend upward above a real opening at the original surface.
                 pos.set(x,surface-1,z);
                 BlockState mouth=chunk.getBlockState(pos);

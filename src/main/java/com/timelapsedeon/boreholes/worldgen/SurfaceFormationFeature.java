@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.worldgen;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import net.minecraft.core.BlockPos;
 import com.timelapsedeon.boreholes.worldgen.terrain.DeformationAccess;
 import com.timelapsedeon.boreholes.worldgen.terrain.DeformationRecord;
@@ -34,7 +36,7 @@ public final class SurfaceFormationFeature extends Feature<NoneFeatureConfigurat
         if(plan==null || !plan.intersects(minX,minZ)) return false;
         int min=level.getMinBuildHeight(), max=level.getMaxBuildHeight();
         var noise=level.getLevel().getChunkSource().randomState();
-        var terrain=plan.terrain((x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise));
+        var terrain=plan.terrain((x,z)->TerrainQueries.height(generator,x,z,level,noise));
         if(!plan.eligible(terrain,generator.getSeaLevel(),min,max)) return false;
         int base=plan.reference(terrain);
         ChunkAccess chunk=level.getChunk(minX>>4,minZ>>4);
@@ -46,7 +48,7 @@ public final class SurfaceFormationFeature extends Feature<NoneFeatureConfigurat
         for(int i=0;i<18;i++) for(int j=0;j<18;j++) {
             int x=minX+i-1,z=minZ+j-1;
             int h=(i==0||j==0||i==17||j==17)
-                ?generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise)
+                ?TerrainQueries.height(generator,x,z,level,noise)
                 :level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,x,z);
             originalGrid[i][j]=h;
             targetGrid[i][j]=Math.max(min+8,Math.min(max-2,plan.target(x,z,base,h)));

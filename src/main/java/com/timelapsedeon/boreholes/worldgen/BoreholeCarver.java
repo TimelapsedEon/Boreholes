@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.worldgen;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import java.util.List;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -7,7 +9,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.VineBlock;
@@ -16,7 +17,6 @@ import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.DensityFunction;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.carver.CarverConfiguration;
 import net.minecraft.world.level.levelgen.carver.CarvingContext;
@@ -38,11 +38,8 @@ public final class BoreholeCarver extends WorldCarver<CarverConfiguration> {
         int maxY = minY + context.getGenDepth() - 1;
         List<Formation> formations = FormationPlanner.plan(source.getMiddleBlockX(),source.getMiddleBlockZ(),
             minY,generator.getSeaLevel(),random.nextLong(),
-            (x,z) -> generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,chunk,context.randomState()),
-            (x,z) -> {
-                NoiseColumn column = generator.getBaseColumn(x,z,chunk,context.randomState());
-                return y -> y >= minY && y <= maxY && column.getBlock(y).isAir();
-            });
+            (x,z) -> TerrainQueries.height(generator,x,z,chunk,context.randomState()),
+            (x,z) -> TerrainQueries.airColumn(generator,x,z,chunk,context.randomState(),minY,maxY+1));
         boolean changed = false;
         for (Formation formation : formations) {
             boolean carved = carveFormation(context,config,chunk,biomes,aquifer,mask,formation,minY,maxY);

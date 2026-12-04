@@ -1,5 +1,7 @@
 package com.timelapsedeon.boreholes.command;
 
+import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.timelapsedeon.boreholes.worldgen.BoreholeCarver;
@@ -16,10 +18,8 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -70,9 +70,12 @@ public final class BoreholeLocator {
         long seed=level.getSeed();
         Formation nearest=null;
         double best=Double.POSITIVE_INFINITY;
-        for(int ring=0;ring<=radius;ring++) {
-            for(int dx=-ring;dx<=ring;dx++) for(int dz=-ring;dz<=ring;dz++) {
-                if(Math.max(Math.abs(dx),Math.abs(dz))!=ring) continue;
+        // The source can be outside the radius while an offset mouth is inside it.
+        int sourceRadius=radius+2;
+        for(int ring=0;ring<=sourceRadius;ring++) {
+            for(int index=0;index<RingTraversal.size(ring);index++) {
+                long offset=RingTraversal.offset(ring,index);
+                int dx=(int)(offset>>32),dz=(int)offset;
                 ChunkPos pos=new ChunkPos(origin.x+dx,origin.z+dz);
                 Holder<Biome> biome=generator.getBiomeSource().getNoiseBiome(
                     QuartPos.fromBlock(pos.getMinBlockX()),0,QuartPos.fromBlock(pos.getMinBlockZ()),noise.sampler());
@@ -96,13 +99,10 @@ public final class BoreholeLocator {
                         || kind.equals("giant_shaft")&&candidate!=FormationPlanner.Kind.GIANT_SHAFT) continue;
                     List<Formation> shapes=FormationPlanner.plan(pos.getMiddleBlockX(),pos.getMiddleBlockZ(),
                         Math.max(level.getMinBuildHeight(),generator.getMinY()),generator.getSeaLevel(),shapeSeed,
-                        (x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise),
-                        (x,z)->{
-                            NoiseColumn column=generator.getBaseColumn(x,z,level,noise);
-                            return y->y>=Math.max(level.getMinBuildHeight(),generator.getMinY())
-                                && y<Math.min(level.getMaxBuildHeight(),generator.getMinY()+generator.getGenDepth())
-                                && column.getBlock(y).isAir();
-                        });
+                        (x,z)->TerrainQueries.height(generator,x,z,level,noise),
+                        (x,z)->TerrainQueries.airColumn(generator,x,z,level,noise,
+                            Math.max(level.getMinBuildHeight(),generator.getMinY()),
+                            Math.min(level.getMaxBuildHeight(),generator.getMinY()+generator.getGenDepth())));
                     for(Formation f:shapes) {
                         double distance=Math.hypot(f.x()-source.getPosition().x,f.z()-source.getPosition().z);
                         if(distance<=radius*16.0&&distance<best) { best=distance; nearest=f; }
@@ -115,7 +115,7 @@ public final class BoreholeLocator {
         }
         if(nearest!=null) {
             int x=(int)Math.floor(nearest.x()),z=(int)Math.floor(nearest.z());
-            int y=generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,level,noise);
+            int y=TerrainQueries.height(generator,x,z,level,noise);
             return FormationArrival.report(source,x,y,z,(int)Math.round(best),teleport);
         }
         source.sendFailure(Component.translatable("commands.boreholes.not_found",radius*16)); return 0;

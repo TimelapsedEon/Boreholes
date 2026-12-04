@@ -101,3 +101,9 @@ Acceptance: locate each type; inspect full rim, dry/lava variation, summit veget
 
 - Replaces glowstone with pearlescent froglight. Retains three of every five previously designated alternating centerline positions (30% of all centerline steps versus 50% previously). Stable phase and chunk-independent placement remain unchanged. Actual exposed block counts and illumination vary with burial, taper, and overlaps; the 60% target applies to candidate core placements, not measured light output.
 - No changes to rib dimensions, poses, placement rules, terrain generation, geology, or locator/teleport commands. Test in newly generated chunks or a fresh world; existing blocks are not migrated. Performance audit remains deferred until visual acceptance.
+
+## v0.1.9 targeted optimization
+
+- Memoizes identical OCEAN_FLOOR_WG base-height queries and immutable air flags from base columns, scoped to weak RandomState identity and generator identity plus height bounds and coordinates. Each context has bounded caches (32,768 height entries, 512 air columns; at most 16 contexts). Concurrent misses may repeat a computation; no generator call runs under a cache lock. No live chunks, formation plans, geometry, RNG or actual generated block states are cached. For custom generator compatibility, `-Dboreholes.disableTerrainCache=true` restores uncached queries.
+- Excavation locator visits each ring perimeter directly in its previous traversal order; searches two extra source rings for displaced mouths, while retaining the requested distance filter. Only locator results can differ due to corrected coverage.
+- Existing formation parameters, block placement, structure and fluid policies, ore rules and fossil geometry are untouched. Headless equivalence and performance regression required before visual acceptance.
