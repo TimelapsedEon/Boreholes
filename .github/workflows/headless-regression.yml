@@ -1,0 +1,40 @@
+name: Headless optimization regression
+on:
+  push:
+    branches: [audit/headless-v0.1.9]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build optimized version and reference
+        run: |
+          ./gradlew build
+          git worktree add --detach audit-baseline af3b774eb00810e28cee32820d1444209943a142
+          (cd audit-baseline && ./gradlew build)
+      - name: Install dedicated server
+        run: |
+          mkdir -p audit-server audit-results
+          cd audit-server
+          curl --fail --location --retry 3 -o installer.jar https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.242/neoforge-21.1.242-installer.jar
+          java -jar installer.jar --installServer
+      - name: Run paired block-state and performance regression
+        run: python3 audit/headless.py
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: headless-regression
+          path: audit-results/
+          if-no-files-found: warn
+          retention-days: 14
