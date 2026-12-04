@@ -1,0 +1,3 @@
+# Headless diagnostic branch
+
+This branch changes no production Java or resource files. It tests the exact v0.1.8 generator on Java 21 / NeoForge 21.1.242 using a fixed independent seed. Each region is discovered with the mod's locator, then the same region is loaded with and without the mod in separate fresh server worlds. Timings include Minecraft chunk dependencies, server command handling and polling (up to roughly 3 seconds of resolution), not just generator execution. The JFR recording measures sampled JVM stacks, not exclusive subsystem wall times. One run is exploratory, not a definitive benchmark. Client rendering and other mods are excluded. No production changes should be merged from this branch.
