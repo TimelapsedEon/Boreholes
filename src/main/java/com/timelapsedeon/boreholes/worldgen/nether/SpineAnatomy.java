@@ -39,6 +39,17 @@ public final class SpineAnatomy {
             }
             return (body||arch||dorsal||lateral||ribs)&&!canal;
         }
+        /** Two-block band OUTSIDE the unchanged elliptical canal; never fills its air. */
+        public boolean canalLining(double up,double across){
+            double b=up-1.3*scale,c=across;
+            double inner=sq(b/(2.55*scale))+sq(c/(2.7*scale));
+            return inner>=1&&sq(b/(2.55*scale+2))+sq(c/(2.7*scale+2))<=1;
+        }
+        public boolean dorsal(double a,double b,double c){
+            a/=scale;b/=scale;c/=scale;
+            return b>5&&capsule(a,b,c,-.7,4.7,0,-3.1,12.3,0,2.6,.9)&&shape(a*scale,b*scale,c*scale);
+        }
+        public int capDepth(){return 1+(int)(3*Formation.hash01(0,0,0,salt^0xA11L));}
         public boolean contains(double x,double y,double z){return shape(along(x,y,z),up(x,y,z),across(x,y,z));}
         public boolean drip(){return Formation.hash01(0,0,0,salt^0xD22L)<.16;}
     }

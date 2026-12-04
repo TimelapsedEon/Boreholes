@@ -14,9 +14,14 @@ import net.minecraft.world.level.levelgen.Heightmap;
 /** One arrival policy for clickable locator results and direct teleport commands. */
 final class FormationArrival {
     private FormationArrival() {}
-    static int report(CommandSourceStack source,int x,int y,int z,int blocks,boolean teleport) {
-        if(teleport) return arrive(source,x,y,z);
-        String command="/boreholes arrive "+x+" "+y+" "+z;
+    static int report(CommandSourceStack source,String kind,int x,int y,int z,int blocks,boolean teleport) {
+        if(teleport){
+            int result=arrive(source,x,y,z);
+            if(result>0)SearchHistory.remember(source,kind,x,z,true);
+            return result;
+        }
+        SearchHistory.remember(source,kind,x,z,false);
+        String command="/execute in "+source.getLevel().dimension().location()+" run boreholes teleport "+x+" "+y+" "+z;
         var coords=Component.literal("["+x+", "+y+", "+z+"]").withStyle(style->style
             .withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,command))
             .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,Component.translatable("commands.boreholes.click"))));
@@ -26,11 +31,24 @@ final class FormationArrival {
     static int arrive(CommandSourceStack source,int x,int predictedY,int z) {
         ServerPlayer player=source.getPlayer();
         var level=source.getLevel();
-        if(player==null||!level.dimension().equals(Level.OVERWORLD)) {
+        if(player==null||player.level()!=level) {
             source.sendFailure(Component.translatable("commands.boreholes.player_only"));return 0;
         }
         if(!level.getWorldBorder().isWithinBounds(new BlockPos(x,0,z))) {
             source.sendFailure(Component.translatable("commands.boreholes.no_arrival"));return 0;
+        }
+        if(level.dimension().equals(Level.NETHER)){
+            if(!player.isSpectator()){
+                source.sendFailure(Component.translatable("commands.boreholes.nether_spectator"));return 0;
+            }
+            level.getChunk(x>>4,z>>4);
+            player.teleportTo(x+.5,Math.max(level.getMinBuildHeight()+1,
+                Math.min(level.getMaxBuildHeight()-2,predictedY))+.5,z+.5);
+            source.sendSuccess(()->Component.translatable("commands.boreholes.arrived",x,z),false);
+            return 1;
+        }
+        if(!level.dimension().equals(Level.OVERWORLD)){
+            source.sendFailure(Component.translatable("commands.boreholes.unsupported"));return 0;
         }
         // Generate the arrival chunk on demand. No player is sent to an unverified solid block.
         level.getChunk(x>>4,z>>4);

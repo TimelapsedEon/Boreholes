@@ -1,12 +1,11 @@
 {
   "commands.boreholes.unsupported": "Borehole prediction is only supported for noise-based terrain generators.",
   "commands.boreholes.found": "Predicted formation near [%s, %s, %s] (%s blocks away). Verify in generated terrain.",
-  "commands.boreholes.not_found": "No matching formation candidate found within %s blocks. Try a larger radius or move farther away.",
+  "commands.boreholes.not_found": "No eligible unvisited formation beyond 50 blocks within %s blocks. Increase the radius, move elsewhere, or reconnect to reset recent search history.",
   "commands.boreholes.click": "Click to teleport to this formation.",
   "commands.boreholes.clickable_found": "Predicted formation near %s (%s blocks away).",
-  "commands.boreholes.player_only": "Formation teleportation requires an Overworld player.",
+  "commands.boreholes.player_only": "Formation teleportation requires a player in the selected dimension.",
   "commands.boreholes.no_arrival": "No safe arrival position found.",
   "commands.boreholes.arrived": "Teleported near formation at X %s, Z %s.",
-  "commands.boreholes.nether_found": "Predicted Nether formation center: [%s, %s, %s]. Use spectator mode to inspect.",
   "commands.boreholes.nether_spectator": "Nether prototype teleport requires spectator mode."
 }

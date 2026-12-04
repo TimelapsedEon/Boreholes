@@ -16,19 +16,19 @@ final class RibcageLocator {
         }
         var noise=level.getChunkSource().randomState();
         int x=(int)Math.floor(source.getPosition().x),z=(int)Math.floor(source.getPosition().z);
-        int range=radius*16,cell=RibcagePlan.CELL;
+        int range=radius,cell=RibcagePlan.CELL;
         RibcagePlan nearest=null; int base=0;double best=Double.POSITIVE_INFINITY;
         for(int cx=Math.floorDiv(x-range,cell);cx<=Math.floorDiv(x+range,cell);cx++)
             for(int cz=Math.floorDiv(z-range,cell);cz<=Math.floorDiv(z+range,cell);cz++) {
                 var plan=RibcagePlan.candidate(level.getSeed(),cx,cz);
                 if(plan==null||(!kind.equals("ribcage")&&!kind.equals("ribcage_"+plan.pose().name().toLowerCase(java.util.Locale.ROOT)))) continue;
                 double distance=Math.hypot(plan.x()-x,plan.z()-z);
-                if(distance>range||distance>=best) continue;
+                if(distance>range||distance>=best||!SearchHistory.eligible(source,kind,plan.x(),plan.z(),teleport)) continue;
                 int b=RibcagePlacement.base(plan,level.getSeed(),generator,level,noise);
                 if(b==Integer.MIN_VALUE) continue;
                 nearest=plan;best=distance;base=b;
             }
         if(nearest==null) {source.sendFailure(Component.translatable("commands.boreholes.not_found",range));return 0;}
-        return FormationArrival.report(source,nearest.x(),nearest.model(base).top(),nearest.z(),(int)Math.round(best),teleport);
+        return FormationArrival.report(source,kind,nearest.x(),nearest.model(base).top(),nearest.z(),(int)Math.round(best),teleport);
     }
 }

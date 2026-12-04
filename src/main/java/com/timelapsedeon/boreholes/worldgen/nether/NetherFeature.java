@@ -33,7 +33,8 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
             changed|=switch(k){
                 case HEART->heart(chunk,plan,x0,z0);
                 case GEODE->geode(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
-                     Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5);
+                     Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5,
+                     GeodeFluid.level(plan,gen,level,noise));
                 case BRIDGE->causeway(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
                      Math.min(level.getMaxBuildHeight(),gen.getMinY()+gen.getGenDepth())-5);
                 case SPINE->spine(chunk,plan,x0,z0,level.getMinBuildHeight()+5,
@@ -80,17 +81,18 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
         for(var dir:Direction.values())if(f.field(x+dir.getStepX()+.5,y+dir.getStepY()+.5,z+dir.getStepZ()+.5)<0)return true;
         return false;
     }
-    private static Direction growthFace(Formation f,int x,int y,int z,long salt,int lowestAir){
+    private static Direction growthFace(Formation f,int x,int y,int z,long salt,int minY){
         Direction best=null;double score=-1;
         for(var dir:Direction.values()){
             int a=x+dir.getStepX(),b=y+dir.getStepY(),c=z+dir.getStepZ();
-            if(b<lowestAir||f.field(a+.5,b+.5,c+.5)>=0)continue;
+            if(b<minY||f.field(a+.5,b+.5,c+.5)>=0)continue;
             double r=Formation.hash01(a,b,c,salt^0x771L);if(r>score){score=r;best=dir;}
         }
         return best;
     }
-    private static boolean geode(ChunkAccess c,NetherPlan p,int x0,int z0,int min,int max){
-        Formation f=p.geode();boolean changed=false;int pool=p.y()-(int)(p.extent()*.35);
+    private static boolean geode(ChunkAccess c,NetherPlan p,int x0,int z0,int min,int max,int lakeLevel){
+        Formation f=p.geode();boolean changed=false;
+        int pool=GeodeFluid.poolLevel(p.y(),p.extent(),p.variant(),lakeLevel);
         double chance=NetherConfig.QUARTZ_GROWTH.get();
         int pad=p.extent()+6;
         for(int x=Math.max(x0,p.x()-pad);x<=Math.min(x0+15,p.x()+pad);x++)
@@ -101,7 +103,7 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                     if(!writable(old))continue;
                     BlockState next;
                     if(d<0){
-                        next=p.variant()&&y<=pool?Blocks.LAVA.defaultBlockState():Blocks.CAVE_AIR.defaultBlockState();
+                        next=y<=pool?Blocks.LAVA.defaultBlockState():Blocks.CAVE_AIR.defaultBlockState();
                     }else{
                         if(old.isAir())continue; // never construct a shell across a pre-existing opening
                         next=ore(f,x,y,z,p.salt())?Blocks.NETHER_QUARTZ_ORE.defaultBlockState():
@@ -111,16 +113,17 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                 }
         // After carving and wall placement, roll once for each eligible quartz ore.
         // Only actual verified supports; skip cross-chunk growth rather than inventing a support.
-        int lowestAir=p.variant()?pool+1:min;
+        int lowestGrowth=lakeLevel!=Integer.MIN_VALUE?min:Math.max(min,pool==Integer.MIN_VALUE?min:pool+1);
         for(int x=Math.max(x0,p.x()-pad);x<=Math.min(x0+15,p.x()+pad);x++)
             for(int z=Math.max(z0,p.z()-pad);z<=Math.min(z0+15,p.z()+pad);z++)
-                for(int y=Math.max(lowestAir,p.y()-pad);y<=Math.min(max,p.y()+pad);y++){
+                for(int y=Math.max(lowestGrowth,p.y()-pad);y<=Math.min(max,p.y()+pad);y++){
                     if(f.field(x+.5,y+.5,z+.5)>=0)continue;
-                    var pos=new BlockPos(x,y,z);if(!c.getBlockState(pos).isAir())continue;
+                    var pos=new BlockPos(x,y,z);var old=c.getBlockState(pos);
+                    if(!old.isAir()&&!(lakeLevel!=Integer.MIN_VALUE&&y<=pool&&old.is(Blocks.LAVA)))continue;
                     for(var dir:Direction.values()){
                         int a=x+dir.getStepX(),b=y+dir.getStepY(),e=z+dir.getStepZ();
                         if(!ore(f,a,b,e,p.salt())||Formation.hash01(a,b,e,p.salt()^0x998L)>=chance||
-                           growthFace(f,a,b,e,p.salt(),lowestAir)!=dir.getOpposite())continue;
+                           growthFace(f,a,b,e,p.salt(),lowestGrowth)!=dir.getOpposite())continue;
                         if(a<x0||a>=x0+16||e<z0||e>=z0+16)continue;
                         if(!c.getBlockState(new BlockPos(a,b,e)).is(Blocks.NETHER_QUARTZ_ORE))continue;
                         set(c,pos,Blocks.QUARTZ_BLOCK.defaultBlockState());changed=true;break;
@@ -133,7 +136,7 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
         // Thin connecting bodies lie below the canal, leaving the vertebrae distinct.
         for(var seg:p.segments())SkeletalMath.rasterize(seg,x0,z0,min,max,(x,y,z,d,axis)->{
             var pos=new BlockPos(x,y,z);if(!writable(c.getBlockState(pos)))return;
-            set(c,pos,Blocks.BLACKSTONE.defaultBlockState());changed[0]=true;
+            set(c,pos,Blocks.BASALT.defaultBlockState().setValue(RotatedPillarBlock.AXIS,axis==1?Direction.Axis.X:axis==2?Direction.Axis.Y:Direction.Axis.Z));changed[0]=true;
         });
         for(var v:SpineAnatomy.model(p)){
             var center=v.center();int pad=19;
@@ -150,20 +153,30 @@ public final class NetherFeature extends Feature<NoneFeatureConfiguration> {
                     break;
                 }
             }
+            // Top cap thickness is selected once per vertebra. Use the highest dorsal voxel
+            // in each world-vertical column so the cap follows the existing anatomical surface.
+            int[] dorsalTop=new int[256];java.util.Arrays.fill(dorsalTop,Integer.MIN_VALUE);
+            int depth=v.capDepth();
+            for(int z=sz;z<=ez;z++)for(int x=sx;x<=ex;x++)
+                for(int y=ey;y>=sy;y--){
+                    double wx=x+.5,wy=y+.5,wz=z+.5;
+                    if(v.dorsal(v.along(wx,wy,wz),v.up(wx,wy,wz),v.across(wx,wy,wz))){
+                        dorsalTop[(z-z0)*16+x-x0]=y;break;
+                    }
+                }
             for(int y=sy;y<=ey;y++)for(int z=sz;z<=ez;z++)for(int x=sx;x<=ex;x++){
                 double wx=x+.5,wy=y+.5,wz=z+.5;
                 double along=v.along(wx,wy,wz),up=v.up(wx,wy,wz),across=v.across(wx,wy,wz);
                 if(!v.shape(along,up,across))continue;
                 var pos=new BlockPos(x,y,z);if(!writable(c.getBlockState(pos)))continue;
-                boolean outer=false;
-                for(var dir:Direction.values())if(!v.contains(wx+dir.getStepX(),wy+dir.getStepY(),wz+dir.getStepZ())){outer=true;break;}
                 double patch=Formation.hash01(Math.floorDiv(x,3),Math.floorDiv(y,3),Math.floorDiv(z,3),v.salt());
-                double local=Formation.hash01(x,y,z,v.salt()^0xA11L);
+                int top=dorsalTop[(z-z0)*16+x-x0];
                 BlockState next;
                 if(x==dripX&&y==dripY&&z==dripZ)next=Blocks.LAVA.defaultBlockState();
-                else if(up>5*v.scale()&&Math.abs(across)<2.8*v.scale()&&local<.18)
+                else if(top!=Integer.MIN_VALUE&&y<=top&&y>top-depth&&v.dorsal(along,up,across))
                     next=Blocks.GILDED_BLACKSTONE.defaultBlockState();
-                else if(patch<(outer?.70:.30))next=Blocks.BONE_BLOCK.defaultBlockState().setValue(
+                else if(v.canalLining(up,across))next=Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+                else if(patch<.50)next=Blocks.BONE_BLOCK.defaultBlockState().setValue(
                     RotatedPillarBlock.AXIS,up>5*v.scale()?Direction.Axis.Y:
                     Math.abs(v.tx())>Math.abs(v.tz())?Direction.Axis.X:Direction.Axis.Z);
                 else next=Blocks.BLACKSTONE.defaultBlockState();

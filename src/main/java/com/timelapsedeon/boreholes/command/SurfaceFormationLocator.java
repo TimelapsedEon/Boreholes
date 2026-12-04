@@ -18,7 +18,7 @@ final class SurfaceFormationLocator {
         }
         var noise=level.getChunkSource().randomState();
         int sx=(int)Math.floor(source.getPosition().x),sz=(int)Math.floor(source.getPosition().z);
-        int range=radius*16, cell=SurfaceFormation.CELL;
+        int range=radius, cell=SurfaceFormation.CELL;
         SurfaceFormation.Kind wanted=switch(kind) {
             case "crater" -> SurfaceFormation.Kind.IMPACT;
             case "caldera","caldera_lava","caldera_dry" -> SurfaceFormation.Kind.CALDERA;
@@ -33,7 +33,7 @@ final class SurfaceFormationLocator {
                 if(plan==null || plan.kind()!=wanted) continue;
                 if(kind.equals("caldera_lava")&&!plan.lava() || kind.equals("caldera_dry")&&plan.lava()) continue;
                 double d=Math.hypot(plan.x()-sx,plan.z()-sz);
-                if(d>range || d>=dist) continue;
+                if(d>range || d>=dist || !SearchHistory.eligible(source,kind,plan.x(),plan.z(),teleport)) continue;
                 var terrain=plan.terrain((x,z)->TerrainQueries.height(generator,x,z,level,noise));
                 if(!plan.eligible(terrain,generator.getSeaLevel(),level.getMinBuildHeight(),level.getMaxBuildHeight())) continue;
                 int base=plan.reference(terrain);
@@ -44,6 +44,6 @@ final class SurfaceFormationLocator {
             source.sendFailure(Component.translatable("commands.boreholes.not_found",range)); return 0;
         }
         int x=best.x(),z=best.z(),y=height,blocks=(int)Math.round(dist);
-        return FormationArrival.report(source,x,y,z,blocks,teleport);
+        return FormationArrival.report(source,kind,x,y,z,blocks,teleport);
     }
 }
