@@ -1,6 +1,7 @@
 package com.timelapsedeon.boreholes.command;
 import com.timelapsedeon.boreholes.worldgen.end.EndPlan;
 import com.timelapsedeon.boreholes.worldgen.end.EndTerrain;
+import com.timelapsedeon.boreholes.worldgen.end.EndMonument;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -13,7 +14,8 @@ final class EndLocator {
         int x=(int)Math.floor(source.getPosition().x),z=(int)Math.floor(source.getPosition().z);
         var terrain=new EndTerrain(level.getSeed(),gen,level,level.getChunkSource().randomState());
         boolean whaleKind=kind.equals("void_cetacean")||kind.equals("cetacean_harvest")||kind.equals("cetacean_free");
-        int cell=whaleKind?EndPlan.WHALE_CELL:kind.equals("stasis_explosion")?EndPlan.BLAST_CELL:128;
+        boolean monumentKind=kind.equals("silent_orrery")||kind.equals("fractured_halo");
+        int cell=whaleKind?EndPlan.WHALE_CELL:monumentKind?EndMonument.CELL:kind.equals("stasis_explosion")?EndPlan.BLAST_CELL:128;
         double best=Double.POSITIVE_INFINITY;int bx=0,by=0,bz=0;
         record Cell(int x,int z,double distance){}
         var cells=new java.util.ArrayList<Cell>();
@@ -31,6 +33,10 @@ final class EndLocator {
                 if(model==null)continue;var w=model.whale();
                 if(kind.equals("cetacean_harvest")&&!w.harvest()||kind.equals("cetacean_free")&&w.harvest())continue;
                 px=w.x();py=w.y();pz=w.z();
+            }else if(monumentKind){
+                var p=terrain.monument(q.x(),q.z());
+                if(p==null||p.kind()!=(kind.equals("silent_orrery")?EndMonument.Kind.ORRERY:EndMonument.Kind.HALO))continue;
+                px=p.x();py=p.y();pz=p.z();
             }else if(kind.equals("stasis_explosion")){
                 var b=terrain.blast(q.x(),q.z());if(b==null)continue;px=b.x();py=b.y();pz=b.z();
             }else{

@@ -114,6 +114,28 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
                 changed=true;
             }
         }
+        var monument=terrain.monument(Math.floorDiv(x0,EndMonument.CELL),Math.floorDiv(z0,EndMonument.CELL));
+        if(monument!=null&&monument.overlaps(x0,z0)){
+            for(int x=Math.max(x0,monument.x()-monument.radius());x<=Math.min(x0+15,monument.x()+monument.radius());x++)
+                for(int z=Math.max(z0,monument.z()-monument.radius());z<=Math.min(z0+15,monument.z()+monument.radius());z++)
+                    for(int y=Math.max(min,monument.y()-monument.vertical());y<=Math.min(max,monument.y()+monument.vertical());y++){
+                        var material=monument.material(x,y,z);
+                        if(material==EndMonument.Material.NONE)continue;
+                        var state=switch(material){
+                            case END_STONE->Blocks.END_STONE.defaultBlockState();
+                            case OBSIDIAN->Blocks.OBSIDIAN.defaultBlockState();
+                            case CRYING_OBSIDIAN->Blocks.CRYING_OBSIDIAN.defaultBlockState();
+                            case AMETHYST->Blocks.AMETHYST_BLOCK.defaultBlockState();
+                            case OCHRE->Blocks.OCHRE_FROGLIGHT.defaultBlockState();
+                            case BRICK->Blocks.END_STONE_BRICKS.defaultBlockState();
+                            case PURPUR->Blocks.PURPUR_BLOCK.defaultBlockState();
+                            case PILLAR->Blocks.PURPUR_PILLAR.defaultBlockState();
+                            case ROD->Blocks.END_ROD.defaultBlockState().setValue(net.minecraft.world.level.block.EndRodBlock.FACING,net.minecraft.core.Direction.UP);
+                            default->throw new IllegalStateException();
+                        };
+                        changed|=air(c,x,y,z,state);
+                    }
+        }
         return changed;
     }
     private static int localBase(ChunkAccess c,int x,int z,int min,int max){

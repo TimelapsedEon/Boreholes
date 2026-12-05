@@ -36,6 +36,7 @@ public final class EndTerrain {
         final Cache<Long,Optional<EndPlan.Peak>> peaks=CacheBuilder.newBuilder().maximumSize(8192).build();
         final Cache<Long,Optional<EndPlan.Blast>> blasts=CacheBuilder.newBuilder().maximumSize(256).build();
         final Cache<Long,Optional<WhaleModel>> whales=CacheBuilder.newBuilder().maximumSize(32).build();
+        final Cache<Long,Optional<EndMonument.Plan>> monuments=CacheBuilder.newBuilder().maximumSize(256).build();
     }
     private final Plans plans;
     private static <K,V> V memo(Cache<K,V> cache,K key,java.util.function.Supplier<V> compute){
@@ -68,6 +69,26 @@ public final class EndTerrain {
     public WhaleModel whale(int cx,int cz){
         return memo(plans.whales,key(cx,cz),()->Optional.ofNullable(EndPlan.whale(seed,cx,cz,min(),max(),this::height))
             .map(WhaleModel::create)).orElse(null);
+    }
+    public EndMonument.Plan monument(int cx,int cz){
+        return memo(plans.monuments,key(cx,cz),()->Optional.ofNullable(computeMonument(cx,cz))).orElse(null);
+    }
+    private EndMonument.Plan computeMonument(int cx,int cz){
+        var site=EndMonument.site(seed,cx,cz);if(site==null)return null;
+        // Respect the entire possible cetacean candidate envelope, including alternate
+        // harvest locations, without forcing expensive whale model generation.
+        int wcx=Math.floorDiv(site.x(),EndPlan.WHALE_CELL),wcz=Math.floorDiv(site.z(),EndPlan.WHALE_CELL);
+        for(int a=wcx-1;a<=wcx+1;a++)for(int b=wcz-1;b<=wcz+1;b++){
+            int[] center=EndPlan.whaleCenter(seed,a,b);if(center==null)continue;
+            if(Math.hypot(center[0]-site.x(),center[1]-site.z())<EndPlan.WHALE_BOUND+EndMonument.BOUND+24)return null;
+            // All outer alternate harvest centers lie inside ±512 around lattice midpoint.
+            if(Math.hypot(center[0],center[1])>1200){
+                int midX=a*EndPlan.WHALE_CELL+EndPlan.WHALE_CELL/2,midZ=b*EndPlan.WHALE_CELL+EndPlan.WHALE_CELL/2;
+                double dx=Math.max(0,Math.abs(site.x()-midX)-512),dz=Math.max(0,Math.abs(site.z()-midZ)-512);
+                if(Math.hypot(dx,dz)<EndPlan.WHALE_BOUND+EndMonument.BOUND+24)return null;
+            }
+        }
+        return EndMonument.plan(site,min(),max(),this::height);
     }
     private static final int GRID=56, RADIUS=40;
     public EndTerrain(long seed,NoiseBasedChunkGenerator generator,LevelHeightAccessor level,RandomState noise){
