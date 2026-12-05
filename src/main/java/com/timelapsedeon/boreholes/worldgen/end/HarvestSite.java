@@ -430,6 +430,78 @@ public final class HarvestSite {
             // and is also the mask for bone excavation.
             blocks.putAll(reserved);
         }
+        boolean furnishable(BlockPos floor){
+            var q=floor.above();
+            if(!deckFloors.contains(floor)||walk.contains(floor)||reserved.containsKey(floor)||reserved.containsKey(q)||reserved.containsKey(q.above()))return false;
+            var lower=blocks.getOrDefault(floor,AIR);
+            if(!lower.is(Blocks.PURPUR_BLOCK)&&!lower.is(Blocks.END_STONE_BRICKS))return false;
+            var state=blocks.getOrDefault(q,AIR);
+            // Can relocate incidental crates, but never replace a wall, support,
+            // already placed loot or a bedroll.
+            if(!state.isAir()&&!state.is(Blocks.BARREL)&&!state.is(Blocks.CRAFTING_TABLE))return false;
+            return blocks.getOrDefault(q.above(),AIR).isAir();
+        }
+        boolean approach(BlockPos floor){
+            for(var dir:Direction.Plane.HORIZONTAL){
+                var p=floor.relative(dir);
+                if(!deckFloors.contains(p)&&!walk.contains(p))continue;
+                if(!blocks.getOrDefault(p,AIR).isAir()&&blocks.getOrDefault(p.above(),AIR).isAir()
+                    &&blocks.getOrDefault(p.above(2),AIR).isAir())return true;
+            }
+            return false;
+        }
+        boolean furnish(Node n,BlockState state){
+            int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
+            // Search from side toward center, keeping the gate and protected route free.
+            for(int v=-n.rz+1;v<=n.rz-1;v++)for(int u=-n.rx+1;u<=n.rx-1;u++){
+                var p=new BlockPos(x+u,y,z+v);
+                if(furnishable(p)&&approach(p)){put(p.above(),state);return true;}
+            }
+            return false;
+        }
+        long count(net.minecraft.world.level.block.Block block){
+            return blocks.values().stream().filter(s->s.is(block)).count();
+        }
+        void ensure(List<Node> nodes,BlockState state,int wanted,int preferred){
+            var block=state.getBlock();
+            for(int i=0;i<nodes.size()&&count(block)<wanted;i++){
+                var n=nodes.get((preferred+i)%nodes.size());
+                while(count(block)<wanted&&furnish(n,state)){}
+            }
+        }
+        boolean railRun(Node n){
+            // Five supported blocks, with a powered central rail; both ends
+            // remain open. Use either orientation according to available deck area.
+            for(boolean east:new boolean[]{true,false}){
+                int dx=east?1:0,dz=east?0:1;
+                for(int u=-n.rx+1;u<=n.rx-1;u++)for(int v=-n.rz+1;v<=n.rz-1;v++){
+                    var p=n.center.offset(u,0,v);
+                    boolean free=true;
+                    for(int i=0;i<5;i++)if(!furnishable(p.offset(i*dx,0,i*dz))){free=false;break;}
+                    if(!free)continue;
+                    var shape=east?RailShape.EAST_WEST:RailShape.NORTH_SOUTH;
+                    for(int i=0;i<5;i++){
+                        var q=p.offset(i*dx,0,i*dz);
+                        if(i==2)put(q,Blocks.REDSTONE_BLOCK.defaultBlockState());
+                        put(q.above(),i==2?
+                            Blocks.POWERED_RAIL.defaultBlockState().setValue(PoweredRailBlock.SHAPE,shape).setValue(PoweredRailBlock.POWERED,true):
+                            Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE,shape));
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+        void essentialFurnishings(List<Node> nodes){
+            // Recover furnishings lost to route precedence without undoing that
+            // precedence. Reuse spare interior space; never place in reserved air.
+            ensure(nodes,Blocks.ENDER_CHEST.defaultBlockState(),1,2);
+            ensure(nodes,Blocks.CHEST.defaultBlockState(),2,2);
+            ensure(nodes,Blocks.PURPLE_WOOL.defaultBlockState(),2,2);
+            ensure(nodes,Blocks.SMITHING_TABLE.defaultBlockState(),1,2);
+            if(count(Blocks.RAIL)<4||count(Blocks.POWERED_RAIL)<1)
+                for(var n:nodes)if(railRun(n))break;
+        }
     }
     public static Model create(EndPlan.Whale w){
         var nodes=nodes(w);var b=new Builder();
@@ -437,6 +509,7 @@ public final class HarvestSite {
         for(int i=1;i<7;i++)b.link(nodes.get(i-1),nodes.get(i));
         for(int i=7;i<nodes.size();i++)b.link(nodes.get(i-6),nodes.get(i));
         b.circulation();
+        b.essentialFurnishings(nodes);
         var chunks=new HashMap<Long,List<Voxel>>();
         for(var e:b.blocks.entrySet()){
             var p=e.getKey();chunks.computeIfAbsent(key(p.getX()>>4,p.getZ()>>4),ignored->new ArrayList<>()).add(new Voxel(p,e.getValue()));

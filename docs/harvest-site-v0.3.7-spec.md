@@ -12,3 +12,6 @@ Baseline: v0.3.6; owner screenshots and feedback. Keep all six End variants, acc
 
 ### CI correction
 First build compiled but failed the complete gate connectivity assertion. Quantize platform elevations to a shared six-block grid relative to the specimen, reserve shaft locations against all existing floors and route around shaft footprints before adding new walks. Intermediate landings participate in route selection. Keep the original connectivity assertion.
+
+### Furnishing correction
+Second CI passed the first specimen's ladder and gate reachability checks but failed combined furnishing presence. Finalize essential furnishing placement after circulation by using spare supported deck slots outside the reserved passage, keeping required storage, bedrolls, workstation and a supported five-block rail siding when the original was overwritten. Keep traversal checks and individual furnishing assertions.

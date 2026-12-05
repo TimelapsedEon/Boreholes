@@ -44,7 +44,8 @@ class HarvestSiteTest {
                 work|=v.state().is(Blocks.SMITHING_TABLE);
                 ender|=v.state().is(Blocks.ENDER_CHEST);chest|=v.state().is(Blocks.CHEST);
             }
-            assertTrue(wool&&rail&&work&&ender&&chest);
+            assertTrue(wool,"bedroll missing");assertTrue(rail,"rail missing");assertTrue(work,"smithing table missing");assertTrue(ender,"ender chest missing");assertTrue(chest,"loot chest missing");
+            assertEquals(2,site.blocks().values().stream().filter(s->s.is(Blocks.CHEST)).count());
         }
     }
     @Test void clearanceUsesRoundedMargin(){
