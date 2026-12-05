@@ -7,6 +7,6 @@
   "commands.boreholes.player_only": "Formation teleportation requires a player in the selected dimension.",
   "commands.boreholes.no_arrival": "No safe arrival position found.",
   "commands.boreholes.arrived": "Teleported near formation at X %s, Z %s.",
-  "commands.boreholes.nether_spectator": "Nether prototype teleport requires spectator mode.",
-  "commands.boreholes.end_spectator": "End prototype teleport requires spectator mode."
+  "commands.boreholes.nether_spectator": "Nether formation teleport requires spectator mode.",
+  "commands.boreholes.end_spectator": "End formation teleport requires spectator mode."
 }

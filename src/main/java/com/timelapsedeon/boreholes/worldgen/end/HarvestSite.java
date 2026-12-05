@@ -4,7 +4,6 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.RailBlock;
@@ -117,7 +116,6 @@ public final class HarvestSite {
         final List<HarvestCityStyle.Room> cityRooms=new ArrayList<>();
         final Map<HarvestCityStyle.Room,Role> roomRoles=new LinkedHashMap<>();
         final Map<HarvestCityStyle.Room,Node> roomOwners=new LinkedHashMap<>();
-        boolean city;
         final List<Shaft> shafts=new ArrayList<>();
         final List<BlockPos> access=new ArrayList<>();
         final Map<BlockPos,BlockState> reserved=new LinkedHashMap<>();
@@ -125,43 +123,11 @@ public final class HarvestSite {
         void reserve(BlockPos p,BlockState state){reserved.put(p,state);}
         void put(int x,int y,int z,BlockState state){blocks.put(new BlockPos(x,y,z),state);}
         void put(BlockPos p,BlockState state){blocks.put(p,state);}
-        void clear(int x,int y,int z){blocks.remove(new BlockPos(x,y,z));}
         void beam(BlockPos a,BlockPos b,BlockState state){
             int dx=b.getX()-a.getX(),dy=b.getY()-a.getY(),dz=b.getZ()-a.getZ();
             int count=Math.max(1,Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz))));
             for(int i=0;i<=count;i++)put(a.getX()+(int)Math.round(dx*i/(double)count),
                 a.getY()+(int)Math.round(dy*i/(double)count),a.getZ()+(int)Math.round(dz*i/(double)count),state);
-        }
-        void deck(Node n){
-            int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
-            for(int u=-n.rx;u<=n.rx;u++)for(int v=-n.rz;v<=n.rz;v++){
-                if(Math.abs(u)==n.rx&&Math.abs(v)==n.rz)continue;
-                boolean edge=Math.abs(u)==n.rx||Math.abs(v)==n.rz;
-                put(x+u,y,z+v,(edge||Math.floorMod(u,5)==0)?BRICK:DECK);
-                deckFloors.add(new BlockPos(x+u,y,z+v));
-                if(edge||Math.floorMod(u,4)==0||Math.floorMod(v,4)==0)put(x+u,y-1,z+v,edge?PILLAR:BRICK);
-                if(edge||Math.floorMod(u,5)==0&&Math.floorMod(v,3)==0)put(x+u,y-2,z+v,PILLAR);
-                if(edge){
-                    put(x+u,y+1,z+v,RAILING);
-                    if(Math.floorMod(u+v,5)==0){
-                        put(x+u,y-3,z+v,BRICK);
-                        put(x+u,y-4,z+v,Blocks.PURPUR_SLAB.defaultBlockState());
-                    }
-                }
-            }
-            // Local cantilevers connect to the anatomy instead of hanging from an external tower.
-            for(int side:new int[]{-1,1}){
-                var a=new BlockPos(x+side*(n.rx-2),y-1,z);
-                var b=new BlockPos(x+side*(n.rx-2),y-5,z);
-                beam(a,b,PILLAR);beam(b,n.anchor,DARK);
-                beam(a.offset(0,0,2),b.offset(0,0,2),PILLAR);
-                beam(b.offset(0,0,2),n.anchor,PILLAR);
-                beam(a.offset(0,0,-2),b.offset(0,0,-2),PILLAR);
-                beam(b.offset(0,0,-2),n.anchor,PILLAR);
-            }
-            for(int u:new int[]{-n.rx+2,n.rx-2})for(int v:new int[]{-n.rz+2,n.rz-2}){
-                put(x+u,y+1,z+v,PILLAR);put(x+u,y+2,z+v,ROD);
-            }
         }
         void cityNode(Node n){
             int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
@@ -207,7 +173,7 @@ public final class HarvestSite {
             cityRooms.add(room);roomRoles.put(room,role);roomOwners.put(room,node);
             HarvestCityStyle.entrance(blocks,room);
         }
-        void cityConnections(List<Node> nodes){
+        void cityConnections(){
             // Connect native rooms to their existing platform gates. Both rooms
             // in the main camp get a branch from the broad loading apron.
             for(var room:cityRooms){
@@ -263,110 +229,6 @@ public final class HarvestSite {
                 if(!reserved.containsKey(q)&&blocks.getOrDefault(q,AIR).isAir())put(q,Blocks.CHAIN.defaultBlockState());
             }
             essentialFurnishings(nodes);
-        }
-        void room(Node n,int cx,int cz,int rx,int rz,boolean living){
-            int y=n.center.getY();
-            // Roof, partial window walls, open entrance facing the central aisle.
-            for(int u=-rx;u<=rx;u++)for(int v=-rz;v<=rz;v++){
-                int x=cx+u,z=cz+v;
-                put(x,y+5,z,(Math.abs(u)==rx||Math.abs(v)==rz)?BRICK:DECK);
-                if(Math.abs(u)!=rx&&Math.abs(v)!=rz)continue;
-                if(v==rz&&Math.abs(u)<=1)continue;
-                for(int k=1;k<=4;k++){
-                    if((k==2||k==3)&&Math.abs(u)==rx&&Math.abs(v)<rz-1)
-                        put(x,y+k,z,Blocks.IRON_BARS.defaultBlockState());
-                    else put(x,y+k,z,(Math.abs(u)==rx&&Math.abs(v)==rz)?PILLAR:BRICK);
-                }
-            }
-            put(cx,y+4,cz,Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING,Direction.DOWN));
-            if(living){
-                // Wool sleeping mats instead of explosive vanilla beds in the End.
-                for(int u:new int[]{-rx+1,rx-1}){
-                    put(cx+u,y+1,cz-rz+1,Blocks.WHITE_WOOL.defaultBlockState());
-                    put(cx+u,y+1,cz-rz+2,Blocks.PURPLE_WOOL.defaultBlockState());
-                    put(cx+u,y+1,cz-rz+3,Blocks.PURPLE_WOOL.defaultBlockState());
-                }
-                put(cx,y+1,cz-rz+1,Blocks.BARREL.defaultBlockState());
-                put(cx,y+1,cz+1,Blocks.PURPUR_SLAB.defaultBlockState());
-                put(cx-2,y+1,cz+1,Blocks.PURPUR_STAIRS.defaultBlockState());
-                put(cx+2,y+1,cz+1,Blocks.PURPUR_STAIRS.defaultBlockState());
-            }else{
-                put(cx-rx+1,y+1,cz-rz+1,Blocks.CRAFTING_TABLE.defaultBlockState());
-                put(cx-rx+2,y+1,cz-rz+1,Blocks.SMITHING_TABLE.defaultBlockState());
-                put(cx+rx-1,y+1,cz-rz+1,Blocks.ANVIL.defaultBlockState());
-                put(cx+rx-1,y+1,cz-rz+2,Blocks.FURNACE.defaultBlockState());
-                put(cx,y+1,cz-rz+1,Blocks.BARREL.defaultBlockState());
-                put(cx,y+2,cz-rz+1,Blocks.BARREL.defaultBlockState());
-            }
-        }
-        void details(Node n,long salt){
-            int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
-            if(n.role==Role.CAMP){
-                room(n,x-7,z-4,4,4,true);
-                room(n,x+7,z-4,4,4,false);
-                put(x+10,y+1,z+4,Blocks.ENDER_CHEST.defaultBlockState());
-                put(x+8,y+1,z+4,Blocks.CHEST.defaultBlockState());
-                put(x+10,y+1,z+5,Blocks.BARREL.defaultBlockState());
-                put(x+10,y+2,z+5,Blocks.BARREL.defaultBlockState());
-                for(int v=-7;v<=-1;v+=3){put(x-12,y+1,z+v,PILLAR);put(x-12,y+2,z+v,ROD);}
-                for(int u=-10;u<=10;u+=5)put(x+u,y+3,z-9,Blocks.IRON_BARS.defaultBlockState());
-                // Central mess and supply aisle, open to the rest of the site.
-                for(int u=-3;u<=3;u++)put(x+u,y+1,z+6,Blocks.PURPUR_SLAB.defaultBlockState());
-                for(int u:new int[]{-4,4})put(x+u,y+1,z+6,Blocks.BARREL.defaultBlockState());
-                // Raised loading ledge with a short stair approach.
-                for(int u=-2;u<=2;u++){
-                    put(x+u,y+1,z-1,Blocks.PURPUR_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH));
-                    put(x+u,y+1,z-2,DECK);
-                    put(x+u,y+2,z-3,BRICK);
-                    put(x+u,y+2,z-2,Blocks.PURPUR_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH));
-                }
-                for(int v=3;v<=7;v++)put(x-10,y+1,z+v,Blocks.BARREL.defaultBlockState());
-            }else{
-                // Workstations and piled extracted material, tucked to the perimeter.
-                put(x-n.rx+2,y+1,z-n.rz+2,Blocks.CRAFTING_TABLE.defaultBlockState());
-                put(x-n.rx+3,y+1,z-n.rz+2,Blocks.BARREL.defaultBlockState());
-                put(x+n.rx-2,y+1,z-n.rz+2,Blocks.OBSIDIAN.defaultBlockState());
-                put(x+n.rx-2,y+2,z-n.rz+2,Blocks.OBSIDIAN.defaultBlockState());
-                put(x+n.rx-3,y+1,z-n.rz+2,Blocks.ANVIL.defaultBlockState());
-                // Role-specific clutter, shelter and work surfaces, not identical empty decks.
-                var random=new Random(salt^n.role.ordinal()*0x4151L^n.center.asLong());
-                if(n.role==Role.SKULL)put(x-n.rx+2,y+1,z+1,Blocks.CHEST.defaultBlockState());
-                if(n.role==Role.SPINE||n.role==Role.RIB){
-                    for(int u=-n.rx+1;u<=-n.rx+4;u++){
-                        put(x+u,y+1,z-1,Blocks.BARREL.defaultBlockState());
-                        if(random.nextBoolean())put(x+u,y+2,z-1,Blocks.BARREL.defaultBlockState());
-                        put(x+u,y+4,z-2,Blocks.PURPUR_SLAB.defaultBlockState());
-                        put(x+u,y+4,z-1,DECK);
-                        put(x+u,y+4,z,Blocks.PURPUR_SLAB.defaultBlockState());
-                    }
-                    for(int u:new int[]{-n.rx+1,-n.rx+4})for(int k=1;k<=3;k++)put(x+u,y+k,z-2,PILLAR);
-                    put(x-n.rx+2,y+3,z-1,Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING,Direction.DOWN));
-                }else{
-                    put(x-n.rx+2,y+1,z+2,Blocks.SMITHING_TABLE.defaultBlockState());
-                    put(x-n.rx+2,y+2,z+2,Blocks.IRON_BARS.defaultBlockState());
-                    put(x-n.rx+3,y+1,z+2,Blocks.BARREL.defaultBlockState());
-                }
-                for(int v=-n.rz+2;v<=-2;v+=3){
-                    put(x+n.rx-1,y+1,z+v,PILLAR);
-                    put(x+n.rx-1,y+2,z+v,Blocks.IRON_BARS.defaultBlockState());
-                }
-                // A small hoist, with chains and a supported task lamp.
-                int hx=x+n.rx-2,hz=z+n.rz-2;
-                for(int k=1;k<=5;k++)put(hx,y+k,hz,PILLAR);
-                for(int k=1;k<=3;k++)put(hx-k,y+5,hz,PILLAR);
-                for(int k=2;k<=4;k++)put(hx-3,y+k,hz,Blocks.CHAIN.defaultBlockState());
-                put(hx-3,y+1,hz,Blocks.HOPPER.defaultBlockState());
-                if(n.role==Role.SKULL||n.role==Role.TAIL){
-                    // A short supported, level loading siding; not a dimension-wide rail system.
-                    for(int u=-n.rx+2;u<=n.rx-2;u++){
-                        boolean powered=u==0;
-                        put(x+u,y,z+n.rz-3,powered?Blocks.REDSTONE_BLOCK.defaultBlockState():BRICK);
-                        put(x+u,y+1,z+n.rz-3,powered?
-                            Blocks.POWERED_RAIL.defaultBlockState().setValue(PoweredRailBlock.SHAPE,RailShape.EAST_WEST).setValue(PoweredRailBlock.POWERED,true):
-                            Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE,RailShape.EAST_WEST));
-                    }
-                }
-            }
         }
         // A route is a union of floor voxels. Rails, headroom and shafts are resolved
         // in separate passes, so orthogonal joins cannot leave internal walls.
@@ -492,26 +354,22 @@ public final class HarvestSite {
             var allFloors=new HashSet<>(deckFloors);allFloors.addAll(walk);
             for(var q:walk){
                 var existing=blocks.getOrDefault(q,AIR);
-                reserve(q,city&&(existing.is(Blocks.END_STONE_BRICKS)||existing.is(Blocks.PURPUR_BLOCK)||existing.is(Blocks.PURPUR_PILLAR))?existing:DECK);
+                reserve(q,(existing.is(Blocks.END_STONE_BRICKS)||existing.is(Blocks.PURPUR_BLOCK)||existing.is(Blocks.PURPUR_PILLAR))?existing:DECK);
                 for(int k=1;k<=3;k++)reserve(q.above(k),AIR);
-                if(!city||blocks.getOrDefault(q.below(),AIR).isAir())put(q.below(),BRICK);
+                if(blocks.getOrDefault(q.below(),AIR).isAir())put(q.below(),BRICK);
                 // Trusses and lamps at intervals, outside the reserved air corridor.
                 if(Math.floorMod(q.getX()+q.getZ(),7)==0)put(q.below(2),PILLAR);
             }
             for(var q:walk)for(var dir:Direction.Plane.HORIZONTAL){
                 var edge=q.relative(dir);
                 if(allFloors.contains(edge))continue;
-                if(city){
-                    // Native bridge walls and city room façades survive unless
-                    // they are actually inside a reserved passage.
-                    if(blocks.getOrDefault(edge,AIR).isAir())put(edge,BRICK);
-                    if(blocks.getOrDefault(edge.above(),AIR).isAir())put(edge.above(),RAILING);
-                    if(blocks.getOrDefault(edge.below(),AIR).isAir())put(edge.below(),PILLAR);
-                }else {put(edge,BRICK);put(edge.above(),RAILING);put(edge.below(),PILLAR);}
-                if(Math.floorMod(edge.getX()+edge.getZ(),7)==0){
-                    if(!city||blocks.getOrDefault(edge.below(2),AIR).isAir())put(edge.below(2),BRICK);
-                    if(!city){put(edge.above(2),PILLAR);put(edge.above(3),ROD);}
-                }
+                // Native bridge walls and city room façades survive unless
+                // they are actually inside a reserved passage.
+                if(blocks.getOrDefault(edge,AIR).isAir())put(edge,BRICK);
+                if(blocks.getOrDefault(edge.above(),AIR).isAir())put(edge.above(),RAILING);
+                if(blocks.getOrDefault(edge.below(),AIR).isAir())put(edge.below(),PILLAR);
+                if(Math.floorMod(edge.getX()+edge.getZ(),7)==0&&blocks.getOrDefault(edge.below(2),AIR).isAir())
+                    put(edge.below(2),BRICK);
             }
             // Final shaft pass: ladder at EVERY Y, including the high floor and the
             // top exit rung. Landing floors are alongside the opening, never through it.
@@ -615,20 +473,17 @@ public final class HarvestSite {
                 for(var n:nodes)if(railRun(n))break;
         }
     }
-    public static Model create(EndPlan.Whale w){return create(w,true);}
-    // Baseline retained for deterministic comparison with pre-city architecture.
-    public static Model create(EndPlan.Whale w,boolean cityStyle){
+    public static Model create(EndPlan.Whale w){
         var nodes=nodes(w);var b=new Builder();
-        b.city=cityStyle;
         for(var n:nodes){
-            if(cityStyle)b.cityNode(n);else{b.deck(n);b.details(n,w.salt());}
+            b.cityNode(n);
             b.access.add(Builder.gate(n).above());
         }
         for(int i=1;i<7;i++)b.link(nodes.get(i-1),nodes.get(i));
         for(int i=7;i<nodes.size();i++)b.link(nodes.get(i-6),nodes.get(i));
-        if(cityStyle)b.cityConnections(nodes);
+        b.cityConnections();
         b.circulation();
-        if(cityStyle)b.cityFurnishings(nodes);else b.essentialFurnishings(nodes);
+        b.cityFurnishings(nodes);
         var chunks=new HashMap<Long,List<Voxel>>();
         for(var e:b.blocks.entrySet()){
             var p=e.getKey();chunks.computeIfAbsent(key(p.getX()>>4,p.getZ()>>4),ignored->new ArrayList<>()).add(new Voxel(p,e.getValue()));

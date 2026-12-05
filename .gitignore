@@ -38,3 +38,17 @@ run/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+### Local test artifacts and credentials ###
+run-data/
+run-server/
+logs/
+crash-reports/
+*.log
+*.hprof
+hs_err_pid*
+.env
+.env.*
+!.env.example
+*.jar
+!gradle/wrapper/gradle-wrapper.jar

@@ -9,7 +9,7 @@
 
 ## Required checks
 
-Run `./gradlew build` before committing. Add focused JUnit tests for logic that can be tested without launching Minecraft. Keep the project loadable on a dedicated server unless a feature is intentionally client-only.
+Run `./gradlew build` and `python3 scripts/verify_jar.py` before merging to `main`. If using remote CI, require its successful build and packaging check first. Add focused JUnit tests for logic that can be tested without launching Minecraft. Keep the project loadable on a dedicated server unless a feature is intentionally client-only.
 
 ## Design expectations
 
@@ -21,6 +21,8 @@ Run `./gradlew build` before committing. Add focused JUnit tests for logic that 
 - Preserve vanilla and NeoForge compatibility where a standard hook exists.
 - Do not commit generated run directories, IDE metadata, build output, or secrets.
 
-## Template replacement
 
-Before implementing a new mod, replace every template identity listed in `README.md`. The mod ID in `gradle.properties`, the `MOD_ID` constant, resource namespaces, and metadata must agree.
+## Release maintenance
+
+Keep the mod ID, resource namespaces, metadata and README version aligned. Preserve accepted world-generation math and random sequences during cleanup. Archive historical experimental implementations in Git rather than retaining alternate production paths. Document new behavior and remaining verification in the dimension baselines.
+

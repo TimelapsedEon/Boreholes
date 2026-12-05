@@ -56,9 +56,9 @@ class HarvestSiteTest {
         for(double curl:new double[]{3.7,4.9}){
             var w=EndPlan.fitHarvest(6000,-8000,500,1.2,curl,19,0,256);
             assertNotNull(w);
-            var before=HarvestSite.create(w,false);var after=HarvestSite.create(w);
-            assertEquals(before.nodes(),after.nodes());assertEquals(before.shafts(),after.shafts());
-            assertTrue(after.access().size()>=20,"room interiors must be access targets");
+            var after=HarvestSite.create(w);
+            assertEquals(10,after.nodes().size(),"ten anatomy-linked stations");
+            assertEquals(21,after.access().size(),"ten gates and eleven room interiors");
             assertTrue(after.reachable().containsAll(after.access()),"room interiors and gates must connect");
             // Require substantial genuine mid-wall template preservation, not
             // simply roof blocks, using the actual native room at the skull.

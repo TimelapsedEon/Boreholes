@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** End-only immutable terrain predictor, with an invocation-local query cache. */
+/** End terrain predictor backed by bounded, world-scoped caches of immutable plans and base terrain profiles. */
 public final class EndTerrain {
     private final long seed;
     private final NoiseBasedChunkGenerator generator;

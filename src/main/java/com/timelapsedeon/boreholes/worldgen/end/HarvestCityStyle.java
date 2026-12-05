@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
@@ -12,13 +11,11 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Half;
 
-/** Read the installed game's vanilla End City NBT, not copied assets in this mod.
- * Borrow only structural block states; ignore entities, loot, markers and air.
- * The anatomy-driven camp remains the authority for circulation and furnishings. */
+/** Loads native End City building modules from the installed game.
+ * Imports architectural states only, not entities, loot or structure markers.
+ * HarvestSite owns the mining adaptations, circulation and furnishings. */
 public final class HarvestCityStyle {
     private HarvestCityStyle(){}
     public record Part(int width,int height,int depth,List<HarvestSite.Voxel> blocks){}
