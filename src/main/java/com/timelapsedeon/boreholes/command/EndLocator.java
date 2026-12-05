@@ -26,8 +26,8 @@ final class EndLocator {
             if(q.distance()>best)break;
             int px,py,pz;
             if(kind.equals("void_cetacean")){
-                var w=EndPlan.whale(level.getSeed(),q.x(),q.z(),terrain.min(),terrain.max(),terrain::height);
-                if(w==null)continue;px=w.x();py=w.y();pz=w.z();
+                var model=terrain.whale(q.x(),q.z());
+                if(model==null)continue;var w=model.whale();px=w.x();py=w.y();pz=w.z();
             }else if(kind.equals("stasis_explosion")){
                 var b=terrain.blast(q.x(),q.z());if(b==null)continue;px=b.x();py=b.y();pz=b.z();
             }else{

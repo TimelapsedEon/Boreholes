@@ -28,9 +28,12 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
         var terrain=new EndTerrain(level.getSeed(),gen,level,level.getLevel().getChunkSource().randomState());
         int min=terrain.min(),max=terrain.max()-1;boolean changed=false;
         var peaks=terrain.peaks(x0,z0,x0+15,z0+15);
+        // RAW_GENERATION already has the local base terrain. Scan that terrain rather than
+        // regenerating two noise queries per column. Remote source/locator queries remain predictive.
         if(!peaks.isEmpty())for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
-            if(terrain.height(x,z)<=min+4)continue;
-            int b=terrain.base(x,z),bottom=terrain.lower(x,z,b,peaks);
+            int b=localBase(c,x,z,min,Math.min(max,gen.getMinY()+gen.getGenDepth()-1));
+            if(b==Integer.MIN_VALUE)continue;
+            int bottom=terrain.lower(x,z,b,peaks);
             if(bottom>=b)continue;
             for(int y=b-1;y>=bottom;y--)changed|=air(c,x,y,z,terrain.mineral(x,y,z));
         }
@@ -65,13 +68,14 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
         int wcx=Math.floorDiv(x0,EndPlan.WHALE_CELL),wcz=Math.floorDiv(z0,EndPlan.WHALE_CELL);
-        var whale=EndPlan.whale(level.getSeed(),wcx,wcz,min,max+1,terrain::height);
-        if(whale!=null&&Math.abs(x0+7-whale.x())<=EndPlan.WHALE_BOUND+8&&Math.abs(z0+7-whale.z())<=EndPlan.WHALE_BOUND+8){
+        var model=terrain.whale(wcx,wcz);
+        if(model!=null&&!model.bones(cp.x,cp.z).isEmpty()){
+            var whale=model.whale();
             boolean[] wrote={false};
             // Choose the strongest bone contribution in each voxel, independent of segment order.
             var scores=new java.util.HashMap<BlockPos,Double>();
             var materials=new java.util.HashMap<BlockPos,BlockState>();
-            for(var bone:whale.bones()){
+            for(var bone:model.bones(cp.x,cp.z)){
                 var a=bone.a();var b=bone.b();
                 var seg=new RibcagePlan.Segment(new RibcagePlan.Point(a.x(),a.y(),a.z()),new RibcagePlan.Point(b.x(),b.y(),b.z()),bone.ra(),bone.rb(),false,-1,0);
                 SkeletalMath.rasterize(seg,x0,z0,min,max,(x,y,z,d,axis)->{
@@ -92,6 +96,14 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
             changed|=wrote[0];
         }
         return changed;
+    }
+    private static int localBase(ChunkAccess c,int x,int z,int min,int max){
+        var p=new BlockPos.MutableBlockPos();
+        int y=max;
+        while(y>=min&&c.getBlockState(p.set(x,y,z)).isAir())y--;
+        if(y<min+4)return Integer.MIN_VALUE;
+        while(y>min&&!c.getBlockState(p.set(x,y,z)).isAir())y--;
+        return y+1;
     }
     private static boolean air(ChunkAccess c,int x,int y,int z,BlockState state){
         var p=new BlockPos(x,y,z);

@@ -19,3 +19,6 @@ Status: experimental branch, not accepted. Main v0.2.2 remains frozen. Minecraft
 
 ## Visual acceptance
 Test fresh End chunks, preferably in spectator. Compare multiple large islands, angled underside explosions (gaps between shards, visible source cavity and displaced veins), several whale poses from multiple angles (skull, ribs, tail, lighting, material progression, scale), city separation, and chunk boundaries. Do not merge until accepted.
+
+## v0.3.1 targeted generation-cost revision
+Owner reported very slow new End chunk generation with 117 FPS. No measured profiling baseline yet. Reuse immutable peak/blast/whale plans (including rejected sites), source-column profiles, and spatially indexed whale bones across chunks in bounded weak-world caches. Scan already-generated local terrain for underrange placement rather than regenerating noise for every column; source fragments and locators still use immutable base noise. This can differ where actual terrain differs from its noise prediction; exact equivalence is not asserted. No intended changes to formation sizes, densities, geometry formulas, gradients, or lighting. No shared Overworld/Nether generation changes. Build and in-game generation verification required.

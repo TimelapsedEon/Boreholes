@@ -3,7 +3,10 @@ package com.timelapsedeon.boreholes.worldgen.end;
 import com.timelapsedeon.boreholes.worldgen.Formation;
 import com.timelapsedeon.boreholes.worldgen.terrain.TerrainQueries;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Optional;
+import java.util.function.IntPredicate;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import java.util.List;
 import java.util.Random;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -18,11 +21,59 @@ public final class EndTerrain {
     private final NoiseBasedChunkGenerator generator;
     private final LevelHeightAccessor level;
     private final RandomState noise;
-    private final HashMap<Long,java.util.function.IntPredicate> columns=new HashMap<>();
-    private final HashMap<Long,EndPlan.Peak> peaks=new HashMap<>();
+    // Immutable plans and noise-derived profiles only. No live chunk or level is retained.
+    // Weak RandomState identity isolates worlds; generator identity and bounds isolate contexts.
+    private static final Cache<RandomState,Cache<Context,Plans>> WORLDS=
+        CacheBuilder.newBuilder().weakKeys().maximumSize(8).build();
+    private record Context(NoiseBasedChunkGenerator generator,long seed,int min,int max) {
+        @Override public boolean equals(Object o){return o instanceof Context c&&generator==c.generator&&seed==c.seed&&min==c.min&&max==c.max;}
+        @Override public int hashCode(){return java.util.Objects.hash(System.identityHashCode(generator),seed,min,max);}
+    }
+    private record Profile(int base,int bottom){}
+    private static final class Plans {
+        final Cache<Long,IntPredicate> columns=CacheBuilder.newBuilder().maximumSize(4096).build();
+        final Cache<Long,Profile> profiles=CacheBuilder.newBuilder().maximumSize(8192).build();
+        final Cache<Long,Optional<EndPlan.Peak>> peaks=CacheBuilder.newBuilder().maximumSize(8192).build();
+        final Cache<Long,Optional<EndPlan.Blast>> blasts=CacheBuilder.newBuilder().maximumSize(256).build();
+        final Cache<Long,Optional<WhaleModel>> whales=CacheBuilder.newBuilder().maximumSize(32).build();
+    }
+    private final Plans plans;
+    private static <K,V> V memo(Cache<K,V> cache,K key,java.util.function.Supplier<V> compute){
+        V v=cache.getIfPresent(key);if(v!=null)return v;
+        // Do not hold a cache lock while entering the noise generator.
+        v=compute.get();cache.put(key,v);return v;
+    }
+    public record WhaleModel(EndPlan.Whale whale,java.util.Map<Long,List<EndPlan.Bone>> chunks){
+        public List<EndPlan.Bone> bones(int chunkX,int chunkZ){
+            return chunks.getOrDefault(((long)chunkX<<32)|(chunkZ&0xffffffffL),List.of());
+        }
+        public static WhaleModel create(EndPlan.Whale whale){
+            var index=new java.util.HashMap<Long,List<EndPlan.Bone>>();
+            for(var bone:whale.bones()){
+                double pad=Math.max(bone.ra(),bone.rb())+.5;
+                int x0=(int)Math.floor(Math.min(bone.a().x(),bone.b().x())-pad);
+                int x1=(int)Math.floor(Math.max(bone.a().x(),bone.b().x())+pad);
+                int z0=(int)Math.floor(Math.min(bone.a().z(),bone.b().z())-pad);
+                int z1=(int)Math.floor(Math.max(bone.a().z(),bone.b().z())+pad);
+                for(int cx=Math.floorDiv(x0,16);cx<=Math.floorDiv(x1,16);cx++)
+                    for(int cz=Math.floorDiv(z0,16);cz<=Math.floorDiv(z1,16);cz++){
+                        long k=((long)cx<<32)|(cz&0xffffffffL);
+                        index.computeIfAbsent(k,ignored->new ArrayList<>()).add(bone);
+                    }
+            }
+            index.replaceAll((k,v)->List.copyOf(v));
+            return new WhaleModel(whale,java.util.Map.copyOf(index));
+        }
+    }
+    public WhaleModel whale(int cx,int cz){
+        return memo(plans.whales,key(cx,cz),()->Optional.ofNullable(EndPlan.whale(seed,cx,cz,min(),max(),this::height))
+            .map(WhaleModel::create)).orElse(null);
+    }
     private static final int GRID=24, RADIUS=36;
     public EndTerrain(long seed,NoiseBasedChunkGenerator generator,LevelHeightAccessor level,RandomState noise){
         this.seed=seed;this.generator=generator;this.level=level;this.noise=noise;
+        Cache<Context,Plans> contexts=WORLDS.asMap().computeIfAbsent(noise,ignored->CacheBuilder.newBuilder().maximumSize(2).build());
+        plans=contexts.asMap().computeIfAbsent(new Context(generator,seed,min(),max()),ignored->new Plans());
     }
     public int min(){return level.getMinBuildHeight();}
     public int max(){return level.getMaxBuildHeight();}
@@ -30,7 +81,7 @@ public final class EndTerrain {
     private long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     private boolean air(int x,int y,int z){
         if(y<min()||y>=Math.min(max(),generator.getMinY()+generator.getGenDepth()))return true;
-        return columns.computeIfAbsent(key(x,z),k->TerrainQueries.airColumn(generator,x,z,level,noise,min(),Math.min(max(),generator.getMinY()+generator.getGenDepth()))).test(y);
+        return memo(plans.columns,key(x,z),()->TerrainQueries.airColumn(generator,x,z,level,noise,min(),Math.min(max(),generator.getMinY()+generator.getGenDepth()))).test(y);
     }
     public int base(int x,int z){
         int h=height(x,z);
@@ -40,7 +91,9 @@ public final class EndTerrain {
         return y+1;
     }
     private EndPlan.Peak peak(int gx,int gz){
-        long key=key(gx,gz);if(peaks.containsKey(key))return peaks.get(key);
+        return memo(plans.peaks,key(gx,gz),()->Optional.ofNullable(computePeak(gx,gz))).orElse(null);
+    }
+    private EndPlan.Peak computePeak(int gx,int gz){
         var r=new Random(seed^0x26B139B17L^(gx*341873128712L)^(gz*132897987541L));
         int x=gx*GRID+6+r.nextInt(12),z=gz*GRID+6+r.nextInt(12);
         EndPlan.Peak p=null;
@@ -49,7 +102,7 @@ public final class EndTerrain {
             int b=base(x,z),depth=Math.min(24+r.nextInt(37),b-min()-3);
             if(depth>=10)p=new EndPlan.Peak(x,z,b,depth,24+r.nextInt(13),r.nextLong());
         }
-        peaks.put(key,p);return p;
+        return p;
     }
     public List<EndPlan.Peak> peaks(int x0,int z0,int x1,int z1){
         var out=new ArrayList<EndPlan.Peak>();
@@ -71,8 +124,10 @@ public final class EndTerrain {
     public boolean solid(int x,int y,int z){
         if(!air(x,y,z))return true;
         if(y>height(x,z)||height(x,z)<=min()+4)return false;
-        int b=base(x,z);
-        return y<b&&y>=lower(x,z,b,peaks(x,z,x,z));
+        Profile p=memo(plans.profiles,key(x,z),()->{
+            int b=base(x,z);return new Profile(b,lower(x,z,b,peaks(x,z,x,z)));
+        });
+        return y<p.base()&&y>=p.bottom();
     }
     public BlockState mineral(int x,int y,int z){
         // Warp two coherent sheets into branching intrusions, evaluated in source space.
@@ -90,6 +145,9 @@ public final class EndTerrain {
         return air(x,y,z)?mineral(x,y,z):Blocks.END_STONE.defaultBlockState();
     }
     public EndPlan.Blast blast(int cx,int cz){
+        return memo(plans.blasts,key(cx,cz),()->Optional.ofNullable(computeBlast(cx,cz))).orElse(null);
+    }
+    private EndPlan.Blast computeBlast(int cx,int cz){
         var r=new Random(seed^0xEDAA7217L^(cx*341873128712L)^(cz*132897987541L));
         if(r.nextDouble()>.52)return null;
         int x=cx*EndPlan.BLAST_CELL+EndPlan.BLAST_BOUND+2+r.nextInt(EndPlan.BLAST_CELL-2*EndPlan.BLAST_BOUND-4);
