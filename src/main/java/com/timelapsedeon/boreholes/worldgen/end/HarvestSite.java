@@ -19,6 +19,18 @@ public final class HarvestSite {
     public enum Role { SKULL, SPINE, CAMP, RIB, TAIL, FLIPPER }
     public record Node(BlockPos center,BlockPos anchor,int rx,int rz,Role role){}
     public record Bounds(int minX,int minY,int minZ,int maxX,int maxY,int maxZ){}
+    /** Rounded rectangle around anatomy and camp, with a 16-block air margin. */
+    public record Clearance(int left,int right,int front,int back){
+        public static final int MARGIN=16;
+        public int minX(){return left-MARGIN;} public int maxX(){return right+MARGIN;}
+        public int minZ(){return front-MARGIN;} public int maxZ(){return back+MARGIN;}
+        public boolean contains(int x,int z){
+            int dx=Math.max(0,Math.max(left-x,x-right)),dz=Math.max(0,Math.max(front-z,z-back));
+            return dx<=MARGIN&&dz<=MARGIN&&dx*dx+dz*dz<=MARGIN*MARGIN;
+        }
+        public boolean overlaps(int x0,int z0,int x1,int z1){return minX()<=x1&&maxX()>=x0&&minZ()<=z1&&maxZ()>=z0;}
+    }
+    public static Clearance clearance(Bounds b){return new Clearance(b.minX(),b.maxX(),b.minZ(),b.maxZ());}
     public record Voxel(BlockPos pos,BlockState state){}
     public record Model(List<Node> nodes,Map<Long,List<Voxel>> chunks,Bounds bounds) {
         public List<Voxel> voxels(int cx,int cz){return chunks.getOrDefault(key(cx,cz),List.of());}

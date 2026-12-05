@@ -128,6 +128,10 @@ public final class EndPlan {
         return new int[]{x,z};
     }
     public static Whale whale(long seed,int cx,int cz,int min,int max,IntBinaryOperator height){
+        return whale(seed,cx,cz,min,max,height,(x,z)->2);
+    }
+    /** Biome score: 2 small End islands, 1 barrens, 0 other. */
+    public static Whale whale(long seed,int cx,int cz,int min,int max,IntBinaryOperator height,IntBinaryOperator biome){
         int[] center=whaleCenter(seed,cx,cz);if(center==null)return null;
         int x=center[0],z=center[1];
         var r=new Random(seed^0xC3711A5EL^(cx*341873128712L)^(cz*132897987541L));
@@ -137,7 +141,7 @@ public final class EndPlan {
         // search and fit. Inner-ring reserved candidate can never be a harvest site.
         var choice=new Random(seed^0xE77C431D5L^(cx*341873128712L)^(cz*132897987541L));
         if(radius>1200&&choice.nextDouble()<.30){
-            Whale site=harvestCandidate(seed,cx,cz,min,max,height,center,choice);
+            Whale site=harvestCandidate(seed,cx,cz,min,max,height,biome,center,choice);
             if(site!=null)return site;
         }
         int top=min;boolean empty=true;
@@ -167,35 +171,52 @@ public final class EndPlan {
         if(y+lo<Math.max(min+4,top+5))return null;
         return new Whale(x,y,z,length,yaw,curl,roll,harvest,salt);
     }
-    private static Whale harvestCandidate(long seed,int cx,int cz,int min,int max,IntBinaryOperator height,int[] center,Random r){
+    private static Whale harvestCandidate(long seed,int cx,int cz,int min,int max,IntBinaryOperator height,IntBinaryOperator biome,int[] center,Random r){
         int bx=cx*WHALE_CELL+WHALE_CELL/2,bz=cz*WHALE_CELL+WHALE_CELL/2;
-        int[][] offsets={{center[0]-bx,center[1]-bz},{0,0},{-480,0},{480,0},{0,-480},{0,480},
-            {-480,-480},{-480,480},{480,-480},{480,480},{-240,-240},{240,240},{-240,240},{240,-240}};
         var inner=new Random(seed^0xDAA1979L);
         int ix=inner.nextBoolean()?480:-480,iz=inner.nextBoolean()?480:-480;
         int length=380+r.nextInt(181);
         double yaw=r.nextDouble()*Math.PI*2,curl=r.nextBoolean()?4.75+r.nextDouble()*.30:3.55+r.nextDouble()*.25;
         long salt=r.nextLong();
-        // Coarse broad void test followed by dense samples over the actual full footprint.
-        // No terrain is removed. All alternate centers stay in the original lattice's jitter envelope.
+        // Fit once, then translate the same candidate instead of rebuilding the anatomy for each site.
+        Whale template=fitHarvest(0,0,length,yaw,curl,salt,min,max);
+        if(template==null)return null;
+        var bounds=HarvestSite.bounds(template);
+        var footprint=HarvestSite.clearance(bounds);
+        var offsets=new ArrayList<int[]>();
+        offsets.add(new int[]{center[0]-bx,center[1]-bz});
+        for(int dx=-512;dx<=512;dx+=256)for(int dz=-512;dz<=512;dz+=256)
+            offsets.add(new int[]{dx,dz});
+        double best=Double.POSITIVE_INFINITY;
+        Whale result=null;
         for(int[] offset:offsets){
             int x=bx+offset[0],z=bz+offset[1];
             if(Math.hypot(x,z)<1500||Math.hypot(x-ix,z-iz)<WHALE_MIN_SPACING)continue;
-            boolean empty=true;
-            for(int dx=-160;dx<=160&&empty;dx+=80)
-                for(int dz=-160;dz<=160;dz+=80)
-                    if(height.applyAsInt(x+dx,z+dz)>min+3){empty=false;break;}
-            if(!empty)continue;
-            Whale w=fitHarvest(x,z,length,yaw,curl,salt,min,max);
-            if(w==null)continue;
-            var bounds=HarvestSite.bounds(w);
-            // Sample over and slightly beyond the envelope, including its boundaries.
-            for(int px=bounds.minX()-12;px<=bounds.maxX()+12&&empty;px+=16)
-                for(int pz=bounds.minZ()-12;pz<=bounds.maxZ()+12;pz+=16)
-                    if(height.applyAsInt(px,pz)>min+3){empty=false;break;}
-            if(empty)return w;
+            if(biome.applyAsInt(x,z)==0)continue;
+            int total=0,land=0,small=0,other=0;
+            boolean thick=false;
+            // Score actual footprint plus clearance fringe; no whole-island erasure.
+            for(int px=footprint.minX();px<=footprint.maxX();px+=20)
+                for(int pz=footprint.minZ();pz<=footprint.maxZ();pz+=20){
+                    if(!footprint.contains(px,pz))continue;
+                    total++;
+                    int b=biome.applyAsInt(x+px,z+pz);
+                    if(b==2)small++;else if(b==0)other++;
+                    int top=height.applyAsInt(x+px,z+pz);
+                    if(top>min+3)land++;
+                    if(b==0&&top>min+3)thick=true;
+                }
+            if(total==0||thick||other*5>total||land*5>total*2)continue;
+            // Prefer empty space, then predominantly Small End Islands. A sparse barrens
+            // site is also valid. Never clear sampled highlands/midlands terrain.
+            double score=land/(double)total*4+other/(double)total*2+(1-small/(double)total)*.25;
+            if(score<best){
+                best=score;
+                result=new Whale(x,template.y(),z,template.length(),yaw,curl,0,true,salt);
+                if(land==0&&small==total)break;
+            }
         }
-        return null;
+        return result;
     }
     public static Whale fitHarvest(int x,int z,int length,double yaw,double curl,long salt,int min,int max){
         // Uniformly size the anatomy, not the character-scale architecture.

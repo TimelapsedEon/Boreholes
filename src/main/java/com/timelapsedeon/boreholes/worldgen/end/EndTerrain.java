@@ -67,7 +67,7 @@ public final class EndTerrain {
         }
     }
     public WhaleModel whale(int cx,int cz){
-        return memo(plans.whales,key(cx,cz),()->Optional.ofNullable(EndPlan.whale(seed,cx,cz,min(),max(),this::height))
+        return memo(plans.whales,key(cx,cz),()->Optional.ofNullable(EndPlan.whale(seed,cx,cz,min(),max(),this::height,this::harvestBiome))
             .map(WhaleModel::create)).orElse(null);
     }
     public EndMonument.Plan monument(int cx,int cz){
@@ -99,6 +99,12 @@ public final class EndTerrain {
     public int min(){return level.getMinBuildHeight();}
     public int max(){return level.getMaxBuildHeight();}
     public int height(int x,int z){return TerrainQueries.height(generator,x,z,level,noise);}
+    private int harvestBiome(int x,int z){
+        var b=generator.getBiomeSource().getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),0,net.minecraft.core.QuartPos.fromBlock(z),noise.sampler());
+        if(b.is(net.minecraft.world.level.biome.Biomes.SMALL_END_ISLANDS))return 2;
+        if(b.is(net.minecraft.world.level.biome.Biomes.END_BARRENS))return 1;
+        return 0;
+    }
     private long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     private boolean air(int x,int y,int z){
         if(y<min()||y>=Math.min(max(),generator.getMinY()+generator.getGenDepth()))return true;

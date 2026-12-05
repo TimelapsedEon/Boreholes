@@ -30,6 +30,23 @@ class HarvestSiteTest {
             assertTrue(wool&&rail&&work);
         }
     }
+    @Test void clearanceUsesRoundedMargin(){
+        var c=HarvestSite.clearance(new HarvestSite.Bounds(-20,8,-30,40,240,30));
+        assertTrue(c.contains(-20,-30));assertTrue(c.contains(-36,0));
+        assertFalse(c.contains(-37,0));assertFalse(c.contains(-36,-46));
+        assertTrue(c.overlaps(-40,-8,-25,8));
+        assertFalse(c.overlaps(-60,-8,-40,8));
+    }
+    @Test void sparseOuterSitesCanBeHarvestedWithoutPerfectVoid(){
+        int sites=0;
+        for(int x=1;x<=4;x++)for(int z=1;z<=4;z++){
+            var w=EndPlan.whale(17,x,z,0,256,(a,b)->Math.floorMod(Math.floorDiv(a,20),5)==0?60:0,(a,b)->2);
+            if(w!=null&&w.harvest())sites++;
+            var rejected=EndPlan.whale(17,x,z,0,256,(a,b)->60,(a,b)->0);
+            if(rejected!=null)assertFalse(rejected.harvest());
+        }
+        assertTrue(sites>0);
+    }
     @Test void innerRingNeverHarvested(){
         for(int seed=0;seed<20;seed++)for(int x=-1;x<=0;x++)for(int z=-1;z<=0;z++){
             var w=EndPlan.whale(seed,x,z,0,256,(a,b)->0);

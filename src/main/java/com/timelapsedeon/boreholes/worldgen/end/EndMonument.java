@@ -8,9 +8,10 @@ import com.timelapsedeon.boreholes.worldgen.end.EndPlan.V;
 /** Chunk-independent analytical monuments. Only immutable geometry is cached. */
 public final class EndMonument {
     private EndMonument(){}
-    public static final int CELL=1024, BOUND=132;
+    public static final int CELL=3072, BOUND=132;
+    public static final int MIN_SPACING=2048;
     public enum Kind { ORRERY, HALO }
-    public enum Material { NONE, END_STONE, OBSIDIAN, CRYING_OBSIDIAN, AMETHYST, OCHRE, BRICK, PURPUR, PILLAR, ROD }
+    public enum Material { NONE, END_STONE, OBSIDIAN, CRYING_OBSIDIAN, IRON, AMETHYST, OCHRE, BRICK, PURPUR, PILLAR, ROD }
     public record Arc(double start,double length,V shift){
         public boolean contains(double angle){
             double a=(angle-start)%(2*Math.PI);if(a<0)a+=2*Math.PI;
@@ -82,8 +83,9 @@ public final class EndMonument {
                 // Spherical shell with open equatorial belt, central suspended nucleus,
                 // four instrument apertures and a traversable annular observation deck.
                 double d=p.length(),flat=Math.hypot(p.x(),p.z());
-                if(d<5)return Material.OBSIDIAN;
-                if(d<8&&d>=7&&Math.abs(p.y())>1.4)return Material.CRYING_OBSIDIAN;
+                if(d<3)return Material.OBSIDIAN;
+                if(d<7)return Material.IRON;
+                if(d<8&&Math.abs(p.y())>1.4)return Material.CRYING_OBSIDIAN;
                 if(d>=15&&d<18&&Math.abs(p.y())>4&&Math.abs(p.x())>2.5&&Math.abs(p.z())>2.5)
                     return Math.floorMod(py,5)==0?Material.BRICK:Material.PURPUR;
                 if(flat>=10&&flat<=22&&p.y()>=-2&&p.y()<=0)
@@ -102,9 +104,10 @@ public final class EndMonument {
     public static Site site(long seed,int cx,int cz){
         var r=new Random(seed^0x992D8707ACL^(cx*341873128712L)^(cz*132897987541L));
         if(r.nextDouble()>.65)return null;
-        Kind kind=r.nextBoolean()?Kind.ORRERY:Kind.HALO;
-        int x=cx*CELL+BOUND+16+r.nextInt(CELL-2*(BOUND+16));
-        int z=cz*CELL+BOUND+16+r.nextInt(CELL-2*(BOUND+16));
+        Kind kind=r.nextDouble()<.42?Kind.ORRERY:Kind.HALO;
+        // Shared jittered lattice: even neighboring cross-family centers are at least 2048 apart.
+        int x=cx*CELL+CELL/2-512+r.nextInt(1025);
+        int z=cz*CELL+CELL/2-512+r.nextInt(1025);
         if(Math.hypot(x,z)<1200)return null;
         int extent=kind==Kind.ORRERY?60+r.nextInt(51):50+r.nextInt(51);
         return new Site(kind,x,z,extent,r.nextLong());

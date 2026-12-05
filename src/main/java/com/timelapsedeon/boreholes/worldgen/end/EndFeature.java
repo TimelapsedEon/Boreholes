@@ -27,10 +27,14 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
         if(!c.getAllReferences().isEmpty())return false;
         var terrain=new EndTerrain(level.getSeed(),gen,level,level.getLevel().getChunkSource().randomState());
         int min=terrain.min(),max=terrain.max()-1;boolean changed=false;
+        int wcx=Math.floorDiv(x0,EndPlan.WHALE_CELL),wcz=Math.floorDiv(z0,EndPlan.WHALE_CELL);
+        var model=terrain.whale(wcx,wcz);
+        var clearance=model!=null&&model.harvest()!=null?HarvestSite.clearance(model.harvest().bounds()):null;
         var peaks=terrain.peaks(x0,z0,x0+15,z0+15);
         // RAW_GENERATION already has the local base terrain. Scan that terrain rather than
         // regenerating two noise queries per column. Remote source/locator queries remain predictive.
         if(!peaks.isEmpty())for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
+            if(clearance!=null&&clearance.contains(x,z))continue;
             int b=localBase(c,x,z,min,Math.min(max,gen.getMinY()+gen.getGenDepth()-1));
             if(b==Integer.MIN_VALUE)continue;
             int bottom=terrain.lower(x,z,b,peaks);
@@ -38,7 +42,7 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
             for(int y=b-1;y>=bottom;y--)changed|=air(c,x,y,z,terrain.mineral(x,y,z));
         }
         var blast=terrain.blast(Math.floorDiv(x0,EndPlan.BLAST_CELL),Math.floorDiv(z0,EndPlan.BLAST_CELL));
-        if(blast!=null&&Math.abs(x0+7-blast.x())<=EndPlan.BLAST_BOUND+8&&Math.abs(z0+7-blast.z())<=EndPlan.BLAST_BOUND+8){
+        if(blast!=null&&(clearance==null||!clearance.overlaps(blast.x()-EndPlan.BLAST_BOUND,blast.z()-EndPlan.BLAST_BOUND,blast.x()+EndPlan.BLAST_BOUND,blast.z()+EndPlan.BLAST_BOUND))&&Math.abs(x0+7-blast.x())<=EndPlan.BLAST_BOUND+8&&Math.abs(z0+7-blast.z())<=EndPlan.BLAST_BOUND+8){
             int pad=(int)Math.ceil(blast.radius()+2);
             for(int x=Math.max(x0,blast.x()-pad);x<=Math.min(x0+15,blast.x()+pad);x++)
                 for(int z=Math.max(z0,blast.z()-pad);z<=Math.min(z0+15,blast.z()+pad);z++)
@@ -75,8 +79,20 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
                     }
             }
         }
-        int wcx=Math.floorDiv(x0,EndPlan.WHALE_CELL),wcz=Math.floorDiv(z0,EndPlan.WHALE_CELL);
-        var model=terrain.whale(wcx,wcz);
+        // Clear native small island terrain only, after ordinary terrain processing and before camp placement.
+        // Never touch a referenced structure chunk (guard above) or non-End-stone blocks.
+        if(clearance!=null&&clearance.overlaps(x0,z0,x0+15,z0+15)){
+            var pos=new BlockPos.MutableBlockPos();
+            for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
+                if(!clearance.contains(x,z))continue;
+                for(int y=min;y<=max;y++){
+                    pos.set(x,y,z);
+                    if(c.getBlockState(pos).is(Blocks.END_STONE)){
+                        c.setBlockState(pos,Blocks.AIR.defaultBlockState(),false);changed=true;
+                    }
+                }
+            }
+        }
         if(model!=null&&!model.bones(cp.x,cp.z).isEmpty()){
             var whale=model.whale();
             boolean[] wrote={false};
@@ -125,6 +141,7 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
                             case END_STONE->Blocks.END_STONE.defaultBlockState();
                             case OBSIDIAN->Blocks.OBSIDIAN.defaultBlockState();
                             case CRYING_OBSIDIAN->Blocks.CRYING_OBSIDIAN.defaultBlockState();
+                            case IRON->Blocks.IRON_BLOCK.defaultBlockState();
                             case AMETHYST->Blocks.AMETHYST_BLOCK.defaultBlockState();
                             case OCHRE->Blocks.OCHRE_FROGLIGHT.defaultBlockState();
                             case BRICK->Blocks.END_STONE_BRICKS.defaultBlockState();

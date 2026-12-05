@@ -19,6 +19,7 @@ class EndMonumentTest {
                     assertTrue(p.rings().size()>=3);
                     assertFalse(p.arms().isEmpty());
                     assertEquals(EndMonument.Material.OBSIDIAN,p.material(p.x(),p.y(),p.z()));
+                    assertEquals(EndMonument.Material.IRON,p.material(p.x()+5,p.y(),p.z()));
                 }else{
                     assertTrue(p.arms().isEmpty());
                     assertEquals(EndMonument.Material.NONE,p.material(p.x(),p.y(),p.z()));
@@ -26,6 +27,18 @@ class EndMonumentTest {
                 }
             }
             assertTrue(accepted>10);
+        }
+    }
+    @Test void sharedMonumentSpacing(){
+        for(int seed=0;seed<8;seed++){
+            var sites=new java.util.ArrayList<EndMonument.Site>();
+            for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){
+                var s=EndMonument.site(seed,x,z);if(s!=null)sites.add(s);
+            }
+            for(int i=0;i<sites.size();i++)for(int j=i+1;j<sites.size();j++){
+                var a=sites.get(i);var b=sites.get(j);
+                assertTrue(Math.hypot(a.x()-b.x(),a.z()-b.z())>=EndMonument.MIN_SPACING);
+            }
         }
     }
     @Test void noOverlapBetweenNeighboringCandidateEnvelopes(){
