@@ -1,0 +1,39 @@
+package com.timelapsedeon.boreholes.worldgen;
+import com.timelapsedeon.boreholes.worldgen.end.EndPlan;
+import com.timelapsedeon.boreholes.worldgen.end.HarvestSite;
+import net.minecraft.world.level.block.Blocks;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class HarvestSiteTest {
+    @Test void harvestFitsVanillaEnvelopeAndContainsCamp(){
+        for(double curl:new double[]{3.7,4.9}){
+            var w=EndPlan.fitHarvest(6000,-8000,500,1.2,curl,19,0,256);
+            assertNotNull(w);assertTrue(w.harvest());
+            var site=HarvestSite.create(w);
+            var bounds=site.bounds();
+            assertTrue(bounds.minY()>=8);assertTrue(bounds.maxY()<=248);
+            assertTrue(w.axis(0).y()>w.axis(.55).y()+100);
+            assertTrue(site.nodes().stream().anyMatch(n->n.role()==HarvestSite.Role.CAMP));
+            assertTrue(site.nodes().stream().anyMatch(n->n.role()==HarvestSite.Role.RIB));
+            assertEquals(site,HarvestSite.create(w));
+            boolean wool=false,rail=false,work=false;
+            for(var e:site.chunks().entrySet())for(var v:e.getValue()){
+                var p=v.pos();
+                assertTrue(p.getY()>=0&&p.getY()<256);
+                assertTrue(Math.abs(p.getX()-w.x())<=EndPlan.WHALE_BOUND);
+                assertTrue(Math.abs(p.getZ()-w.z())<=EndPlan.WHALE_BOUND);
+                assertTrue(site.voxels(p.getX()>>4,p.getZ()>>4).contains(v));
+                wool|=v.state().is(Blocks.PURPLE_WOOL);
+                rail|=v.state().is(Blocks.RAIL);
+                work|=v.state().is(Blocks.SMITHING_TABLE);
+            }
+            assertTrue(wool&&rail&&work);
+        }
+    }
+    @Test void innerRingNeverHarvested(){
+        for(int seed=0;seed<20;seed++)for(int x=-1;x<=0;x++)for(int z=-1;z<=0;z++){
+            var w=EndPlan.whale(seed,x,z,0,256,(a,b)->0);
+            if(w!=null&&Math.hypot(w.x(),w.z())<1000)assertFalse(w.harvest());
+        }
+    }
+}

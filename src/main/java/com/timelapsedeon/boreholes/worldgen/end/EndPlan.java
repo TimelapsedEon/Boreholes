@@ -27,6 +27,13 @@ public final class EndPlan {
             return new V(this.x+x*Math.cos(yaw)-w*Math.sin(yaw),this.y+v,this.z+x*Math.sin(yaw)+w*Math.cos(yaw));
         }
         public V axis(double t){
+            if(harvest){
+                double a=t*curl,r=length/curl;
+                // Head at the upper end, tangent horizontal; body curls underneath.
+                // The vertical plane rotates around Y, not around the animal's local frame.
+                double x=r*Math.sin(a),y=r*Math.cos(a),z=scale()*7*Math.sin(a);
+                return new V(this.x+x*Math.cos(yaw)-z*Math.sin(yaw),this.y+y,this.z+x*Math.sin(yaw)+z*Math.cos(yaw));
+            }
             double angle=(t-.5)*curl,r=length/curl;
             // Horizontal crescent with an independently curved downward tail.
             double tight=curl>=3.7?1:0;
@@ -34,7 +41,10 @@ public final class EndPlan {
             return local(r*Math.sin(angle),14*Math.sin(Math.PI*t)-53*Math.pow(t,4)*(tight==0?1:tail*-1),r*(Math.cos(angle)-.72));
         }
         public V tangent(double t){return axis(Math.min(1,t+.001)).sub(axis(Math.max(0,t-.001))).unit();}
-        public V side(double t){return tangent(t).cross(new V(0,1,0)).unit();}
+        public V side(double t){
+            if(harvest)return new V(-Math.sin(yaw),0,Math.cos(yaw));
+            return tangent(t).cross(new V(0,1,0)).unit();
+        }
         public V up(double t){return side(t).cross(tangent(t)).unit();}
         public V anatomy(double t,double across,double vertical,double along){
             V s=side(t),u=up(t);
@@ -123,6 +133,13 @@ public final class EndPlan {
         var r=new Random(seed^0xC3711A5EL^(cx*341873128712L)^(cz*132897987541L));
         double radius=Math.hypot(x,z);
         if(radius<450)return null;
+        // Retain the original ordinary candidate RNG sequence; harvest uses independent site
+        // search and fit. Inner-ring reserved candidate can never be a harvest site.
+        var choice=new Random(seed^0xE77C431D5L^(cx*341873128712L)^(cz*132897987541L));
+        if(radius>1200&&choice.nextDouble()<.30){
+            Whale site=harvestCandidate(seed,cx,cz,min,max,height,center,choice);
+            if(site!=null)return site;
+        }
         int top=min;boolean empty=true;
         for(int dx=-192;dx<=192;dx+=96)for(int dz=-192;dz<=192;dz+=96){
             int h=height.applyAsInt(x+dx,z+dz);top=Math.max(top,h);empty&=h<=min+3;
@@ -134,7 +151,8 @@ public final class EndPlan {
         boolean curled=r.nextDouble()<.45;
         double curl=curled?3.85+r.nextDouble()*.80:2.5+r.nextDouble()*.65;
         double roll=(r.nextDouble()-.5)*(curled?.48:.28);
-        boolean harvest=r.nextDouble()<.23;
+        r.nextDouble(); // preserve the ordinary specimen's prior salt sequence
+        boolean harvest=false;
         long salt=r.nextLong();
         // Fit the intact pose to the vertical envelope, then raise it as high as possible.
         // No pose-dependent rejection merely because the tail is reversed.
@@ -148,6 +166,49 @@ public final class EndPlan {
         int y=(int)Math.floor(max-7-hi);
         if(y+lo<Math.max(min+4,top+5))return null;
         return new Whale(x,y,z,length,yaw,curl,roll,harvest,salt);
+    }
+    private static Whale harvestCandidate(long seed,int cx,int cz,int min,int max,IntBinaryOperator height,int[] center,Random r){
+        int bx=cx*WHALE_CELL+WHALE_CELL/2,bz=cz*WHALE_CELL+WHALE_CELL/2;
+        int[][] offsets={{center[0]-bx,center[1]-bz},{0,0},{-480,0},{480,0},{0,-480},{0,480},
+            {-480,-480},{-480,480},{480,-480},{480,480},{-240,-240},{240,240},{-240,240},{240,-240}};
+        var inner=new Random(seed^0xDAA1979L);
+        int ix=inner.nextBoolean()?480:-480,iz=inner.nextBoolean()?480:-480;
+        int length=380+r.nextInt(181);
+        double yaw=r.nextDouble()*Math.PI*2,curl=r.nextBoolean()?4.75+r.nextDouble()*.30:3.55+r.nextDouble()*.25;
+        long salt=r.nextLong();
+        // Coarse broad void test followed by dense samples over the actual full footprint.
+        // No terrain is removed. All alternate centers stay in the original lattice's jitter envelope.
+        for(int[] offset:offsets){
+            int x=bx+offset[0],z=bz+offset[1];
+            if(Math.hypot(x,z)<1500||Math.hypot(x-ix,z-iz)<WHALE_MIN_SPACING)continue;
+            boolean empty=true;
+            for(int dx=-160;dx<=160&&empty;dx+=80)
+                for(int dz=-160;dz<=160;dz+=80)
+                    if(height.applyAsInt(x+dx,z+dz)>min+3){empty=false;break;}
+            if(!empty)continue;
+            Whale w=fitHarvest(x,z,length,yaw,curl,salt,min,max);
+            if(w==null)continue;
+            var bounds=HarvestSite.bounds(w);
+            // Sample over and slightly beyond the envelope, including its boundaries.
+            for(int px=bounds.minX()-12;px<=bounds.maxX()+12&&empty;px+=16)
+                for(int pz=bounds.minZ()-12;pz<=bounds.maxZ()+12;pz+=16)
+                    if(height.applyAsInt(px,pz)>min+3){empty=false;break;}
+            if(empty)return w;
+        }
+        return null;
+    }
+    public static Whale fitHarvest(int x,int z,int length,double yaw,double curl,long salt,int min,int max){
+        // Uniformly size the anatomy, not the character-scale architecture.
+        for(int size=length;size>=280;size-=15){
+            var template=new Whale(x,0,z,size,yaw,curl,0,true,salt);
+            var bounds=HarvestSite.bounds(template);
+            if(bounds.maxY()-bounds.minY()>max-min-18)continue;
+            if(bounds.minX()<x-WHALE_BOUND||bounds.maxX()>x+WHALE_BOUND||
+                bounds.minZ()<z-WHALE_BOUND||bounds.maxZ()>z+WHALE_BOUND)continue;
+            int y=min+9-bounds.minY()+(max-min-18-(bounds.maxY()-bounds.minY()))/2;
+            return new Whale(x,y,z,size,yaw,curl,0,true,salt);
+        }
+        return null;
     }
     /** Palette position, not bands: adjacent colors dither using reproducible local noise. */
     public static int palette(double gradient,int x,int y,int z,long salt){

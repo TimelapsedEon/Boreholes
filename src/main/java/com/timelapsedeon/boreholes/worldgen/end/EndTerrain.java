@@ -43,7 +43,7 @@ public final class EndTerrain {
         // Do not hold a cache lock while entering the noise generator.
         v=compute.get();cache.put(key,v);return v;
     }
-    public record WhaleModel(EndPlan.Whale whale,java.util.Map<Long,List<EndPlan.Bone>> chunks){
+    public record WhaleModel(EndPlan.Whale whale,java.util.Map<Long,List<EndPlan.Bone>> chunks,HarvestSite.Model harvest){
         public List<EndPlan.Bone> bones(int chunkX,int chunkZ){
             return chunks.getOrDefault(((long)chunkX<<32)|(chunkZ&0xffffffffL),List.of());
         }
@@ -62,7 +62,7 @@ public final class EndTerrain {
                     }
             }
             index.replaceAll((k,v)->List.copyOf(v));
-            return new WhaleModel(whale,java.util.Map.copyOf(index));
+            return new WhaleModel(whale,java.util.Map.copyOf(index),whale.harvest()?HarvestSite.create(whale):null);
         }
     }
     public WhaleModel whale(int cx,int cz){

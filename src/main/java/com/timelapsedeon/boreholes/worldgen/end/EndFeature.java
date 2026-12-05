@@ -103,6 +103,17 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
             }
             changed|=wrote[0];
         }
+        if(model!=null&&model.harvest()!=null){
+            // Block entities need WorldGenLevel placement (creates their deferred NBT).
+            // Architecture is indexed by destination chunk; never load adjacent chunks.
+            for(var voxel:model.harvest().voxels(cp.x,cp.z)){
+                var pos=voxel.pos();var state=voxel.state();
+                if(pos.getY()<min||pos.getY()>max||!c.getBlockState(pos).isAir())continue;
+                if(state.hasBlockEntity())level.setBlock(pos,state,2);
+                else {c.setBlockState(pos,state,false);c.markPosForPostprocessing(pos);}
+                changed=true;
+            }
+        }
         return changed;
     }
     private static int localBase(ChunkAccess c,int x,int z,int min,int max){

@@ -12,7 +12,8 @@ final class EndLocator {
         if(!level.dimension().equals(Level.END)){source.sendFailure(Component.translatable("commands.boreholes.unsupported"));return 0;}
         int x=(int)Math.floor(source.getPosition().x),z=(int)Math.floor(source.getPosition().z);
         var terrain=new EndTerrain(level.getSeed(),gen,level,level.getChunkSource().randomState());
-        int cell=kind.equals("void_cetacean")?EndPlan.WHALE_CELL:kind.equals("stasis_explosion")?EndPlan.BLAST_CELL:128;
+        boolean whaleKind=kind.equals("void_cetacean")||kind.equals("cetacean_harvest")||kind.equals("cetacean_free");
+        int cell=whaleKind?EndPlan.WHALE_CELL:kind.equals("stasis_explosion")?EndPlan.BLAST_CELL:128;
         double best=Double.POSITIVE_INFINITY;int bx=0,by=0,bz=0;
         record Cell(int x,int z,double distance){}
         var cells=new java.util.ArrayList<Cell>();
@@ -25,9 +26,11 @@ final class EndLocator {
         for(var q:cells){
             if(q.distance()>best)break;
             int px,py,pz;
-            if(kind.equals("void_cetacean")){
+            if(whaleKind){
                 var model=terrain.whale(q.x(),q.z());
-                if(model==null)continue;var w=model.whale();px=w.x();py=w.y();pz=w.z();
+                if(model==null)continue;var w=model.whale();
+                if(kind.equals("cetacean_harvest")&&!w.harvest()||kind.equals("cetacean_free")&&w.harvest())continue;
+                px=w.x();py=w.y();pz=w.z();
             }else if(kind.equals("stasis_explosion")){
                 var b=terrain.blast(q.x(),q.z());if(b==null)continue;px=b.x();py=b.y();pz=b.z();
             }else{
