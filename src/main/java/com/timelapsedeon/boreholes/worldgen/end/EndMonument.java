@@ -83,8 +83,8 @@ public final class EndMonument {
                 // Spherical shell with open equatorial belt, central suspended nucleus,
                 // four instrument apertures and a traversable annular observation deck.
                 double d=p.length(),flat=Math.hypot(p.x(),p.z());
-                if(d<3)return Material.OBSIDIAN;
-                if(d<7)return Material.IRON;
+                if(d<3)return Material.IRON;
+                if(d<7)return Material.OBSIDIAN;
                 if(d<8&&Math.abs(p.y())>1.4)return Material.CRYING_OBSIDIAN;
                 if(d>=15&&d<18&&Math.abs(p.y())>4&&Math.abs(p.x())>2.5&&Math.abs(p.z())>2.5)
                     return Math.floorMod(py,5)==0?Material.BRICK:Material.PURPUR;

@@ -18,8 +18,8 @@ class EndMonumentTest {
                 if(kind==EndMonument.Kind.ORRERY){
                     assertTrue(p.rings().size()>=3);
                     assertFalse(p.arms().isEmpty());
-                    assertEquals(EndMonument.Material.OBSIDIAN,p.material(p.x(),p.y(),p.z()));
-                    assertEquals(EndMonument.Material.IRON,p.material(p.x()+5,p.y(),p.z()));
+                    assertEquals(EndMonument.Material.IRON,p.material(p.x(),p.y(),p.z()));
+                    assertEquals(EndMonument.Material.OBSIDIAN,p.material(p.x()+5,p.y(),p.z()));
                 }else{
                     assertTrue(p.arms().isEmpty());
                     assertEquals(EndMonument.Material.NONE,p.material(p.x(),p.y(),p.z()));
