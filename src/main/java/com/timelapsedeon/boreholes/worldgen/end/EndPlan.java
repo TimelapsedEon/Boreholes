@@ -9,7 +9,8 @@ import com.timelapsedeon.boreholes.worldgen.Formation;
 /** Immutable world-space plans. All random choices precede chunk clipping. */
 public final class EndPlan {
     private EndPlan() {}
-    public static final int WHALE_CELL=768, WHALE_BOUND=250, BLAST_CELL=384, BLAST_BOUND=155;
+    public static final int WHALE_CELL=4096, WHALE_BOUND=250, BLAST_CELL=192, BLAST_BOUND=80;
+    public static final int WHALE_MIN_SPACING=3072;
     public record V(double x,double y,double z) {
         public V add(V b){return new V(x+b.x,y+b.y,z+b.z);}
         public V sub(V b){return new V(x-b.x,y-b.y,z-b.z);}
@@ -28,7 +29,9 @@ public final class EndPlan {
         public V axis(double t){
             double angle=(t-.5)*curl,r=length/curl;
             // Horizontal crescent with an independently curved downward tail.
-            return local(r*Math.sin(angle),14*Math.sin(Math.PI*t)-53*Math.pow(t,4),r*(Math.cos(angle)-.72));
+            double tight=curl>=3.7?1:0;
+            double tail=(salt&1)==0?-1:1;
+            return local(r*Math.sin(angle),14*Math.sin(Math.PI*t)-53*Math.pow(t,4)*(tight==0?1:tail*-1),r*(Math.cos(angle)-.72));
         }
         public V tangent(double t){return axis(Math.min(1,t+.001)).sub(axis(Math.max(0,t-.001))).unit();}
         public V side(double t){return tangent(t).cross(new V(0,1,0)).unit();}
@@ -100,11 +103,24 @@ public final class EndPlan {
             return List.copyOf(out);
         }
     }
-    public static Whale whale(long seed,int cx,int cz,int min,int max,IntBinaryOperator height){
+    /** Stable jittered lattice with a reserved inner-void specimen. Adjacent
+     * ordinary centers are >=3072 blocks apart, including across negative cells. */
+    public static int[] whaleCenter(long seed,int cx,int cz){
+        var inner=new Random(seed^0xDAA1979L);
+        int ix=inner.nextBoolean()?0:-1,iz=inner.nextBoolean()?0:-1;
+        int sx=ix==0?480:-480,sz=iz==0?480:-480;
+        if(cx==ix&&cz==iz)return new int[]{sx,sz};
         var r=new Random(seed^0x715D8E3A25L^(cx*341873128712L)^(cz*132897987541L));
-        if(r.nextDouble()>.58)return null;
-        int x=cx*WHALE_CELL+WHALE_BOUND+2+r.nextInt(WHALE_CELL-2*WHALE_BOUND-4);
-        int z=cz*WHALE_CELL+WHALE_BOUND+2+r.nextInt(WHALE_CELL-2*WHALE_BOUND-4);
+        if(r.nextDouble()>.80)return null;
+        int x=cx*WHALE_CELL+WHALE_CELL/2-512+r.nextInt(1025);
+        int z=cz*WHALE_CELL+WHALE_CELL/2-512+r.nextInt(1025);
+        if(Math.hypot(x-sx,z-sz)<WHALE_MIN_SPACING)return null;
+        return new int[]{x,z};
+    }
+    public static Whale whale(long seed,int cx,int cz,int min,int max,IntBinaryOperator height){
+        int[] center=whaleCenter(seed,cx,cz);if(center==null)return null;
+        int x=center[0],z=center[1];
+        var r=new Random(seed^0xC3711A5EL^(cx*341873128712L)^(cz*132897987541L));
         double radius=Math.hypot(x,z);
         if(radius<450)return null;
         int top=min;boolean empty=true;
@@ -112,18 +128,26 @@ public final class EndPlan {
             int h=height.applyAsInt(x+dx,z+dz);top=Math.max(top,h);empty&=h<=min+3;
         }
         if(radius<1000&&!empty)return null;
-        int y=empty?max-66-r.nextInt(20):max-55-r.nextInt(8);
-        if(!empty&&(radius<1200||y-top<105))return null;
+        if(!empty&&radius<1200)return null;
         int length=300+r.nextInt(301);
-        Whale w=new Whale(x,y,z,length,r.nextDouble()*Math.PI*2,2.5+r.nextDouble()*.65,(r.nextDouble()-.5)*.28,r.nextDouble()<.23,r.nextLong());
-        // Reject rather than clip a specimen. In high sites sample under every bone endpoint.
-        for(Bone b:w.bones())for(V p:new V[]{b.a,b.b}){
+        double yaw=r.nextDouble()*Math.PI*2;
+        boolean curled=r.nextDouble()<.45;
+        double curl=curled?3.85+r.nextDouble()*.80:2.5+r.nextDouble()*.65;
+        double roll=(r.nextDouble()-.5)*(curled?.48:.28);
+        boolean harvest=r.nextDouble()<.23;
+        long salt=r.nextLong();
+        // Fit the intact pose to the vertical envelope, then raise it as high as possible.
+        // No pose-dependent rejection merely because the tail is reversed.
+        Whale template=new Whale(x,0,z,length,yaw,curl,roll,harvest,salt);
+        double lo=Double.POSITIVE_INFINITY,hi=Double.NEGATIVE_INFINITY;
+        for(Bone b:template.bones())for(V q:new V[]{b.a,b.b}){
             double pad=Math.max(b.ra,b.rb);
-            if(p.y-pad<min+4||p.y+pad>=max-4||Math.abs(p.x-x)+pad>WHALE_BOUND||Math.abs(p.z-z)+pad>WHALE_BOUND)return null;
-            // Vanilla terrain never reaches high sites in normal End; coarse footprint checked above.
-            if(p.y-pad<=top+4)return null;
+            if(Math.abs(q.x-x)+pad>WHALE_BOUND||Math.abs(q.z-z)+pad>WHALE_BOUND)return null;
+            lo=Math.min(lo,q.y-pad);hi=Math.max(hi,q.y+pad);
         }
-        return w;
+        int y=(int)Math.floor(max-7-hi);
+        if(y+lo<Math.max(min+4,top+5))return null;
+        return new Whale(x,y,z,length,yaw,curl,roll,harvest,salt);
     }
     /** Palette position, not bands: adjacent colors dither using reproducible local noise. */
     public static int palette(double gradient,int x,int y,int z,long salt){
@@ -135,10 +159,15 @@ public final class EndPlan {
     public record Peak(int x,int z,int base,int depth,int radius,long salt){
         public int bottom(int px,int pz){
             double dx=(px-x)/(double)radius,dz=(pz-z)/(double)radius;
-            double d=Math.sqrt(dx*dx+dz*dz);
-            double warp=.10*Math.sin(px*.13+pz*.07+salt*.000000001);
-            if(d>=.96+warp)return base;
-            return base-(int)Math.round(depth*Math.pow(Math.max(0,1-d/(.96+warp)),.74));
+            double angle=(salt&65535L)*.0001;
+            double u=dx*Math.cos(angle)+dz*Math.sin(angle),v=-dx*Math.sin(angle)+dz*Math.cos(angle);
+            double d=Math.sqrt(u*u+v*v*1.55);
+            double warp=.11*Math.sin(px*.13+pz*.07+(salt&65535L)*.001);
+            double extent=.94+warp;
+            if(d>=extent)return base;
+            // Sharp summit, broad foothills; radial ridges avoid perfect cones.
+            double a=Math.atan2(v,u),ridge=1+.12*Math.sin(a*5+angle)*Math.min(1,d*3);
+            return base-(int)Math.round(depth*Math.pow(Math.max(0,1-d/extent),1.22)*ridge);
         }
     }
     public record Shard(V source,V destination,double radius,double yaw,long salt){
@@ -152,22 +181,25 @@ public final class EndPlan {
             return v.length()<=edge;
         }
     }
-    public record Blast(int x,int y,int z,int radius,V axis,long salt,List<Shard> shards){
+    public record Blast(int x,int y,int z,double radius,V axis,long salt,List<Shard> shards){
         public boolean cavity(double px,double py,double pz){return new V(px-x,py-y,pz-z).length()<radius;}
+        public boolean core(double px,double py,double pz){return new V(px-x,py-y,pz-z).length()<=Math.max(1.5,radius*.20);}
     }
-    public static Blast blast(int x,int y,int z,int radius,V direction,long salt,int min,int max){
+    public static Blast blast(int x,int y,int z,double radius,V direction,long salt,int min,int max){
         var r=new Random(salt);V origin=new V(x,y,z),axis=direction.unit();var shards=new ArrayList<Shard>();
         // Discrete clusters along outward rays. No tube/ray geometry is emitted.
-        for(int ray=0;ray<14;ray++){
+        double scale=radius/30.0,gap=Math.max(2,radius/6);
+        for(int ray=0;ray<(radius<10?9:14);ray++){
             V dir=axis.mul(1.2).add(new V(r.nextDouble()*2-1,r.nextDouble()*2-1,r.nextDouble()*2-1)).unit();
             if(dir.dot(axis)<.18)continue;
             for(int tier=0;tier<3;tier++){
-                double rad=(tier==0?5.5:tier==1?3.5:1.7)+r.nextDouble()*(tier==0?4:tier==1?3:2);
-                V source=origin.add(dir.mul((radius-rad-1)*(.18+.65*r.nextDouble())));
-                V dest=origin.add(dir.mul(radius+rad+12+tier*24+r.nextDouble()*14));
+                double rad=Math.max(.85,((tier==0?5.5:tier==1?3.5:1.7)+r.nextDouble()*(tier==0?4:tier==1?3:2))*scale);
+                // Material comes from behind the impact face, not from the empty outward ray.
+                V source=origin.add(dir.mul((radius-rad-1)*(-.18-.55*r.nextDouble())));
+                V dest=origin.add(dir.mul(radius+rad+Math.max(3,12*scale)+tier*24*scale+r.nextDouble()*14*scale));
                 if(dest.y-rad<min+2||dest.y+rad>=max-2||Math.abs(dest.x-x)+rad>BLAST_BOUND||Math.abs(dest.z-z)+rad>BLAST_BOUND)continue;
                 boolean separated=true;
-                for(Shard s:shards)if(s.destination.sub(dest).length()<s.radius+rad+5){separated=false;break;}
+                for(Shard s:shards)if(s.destination.sub(dest).length()<s.radius+rad+gap){separated=false;break;}
                 if(separated)shards.add(new Shard(source,dest,rad,r.nextDouble()*Math.PI*2,r.nextLong()));
             }
         }

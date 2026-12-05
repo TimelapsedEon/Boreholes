@@ -39,13 +39,21 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
         }
         var blast=terrain.blast(Math.floorDiv(x0,EndPlan.BLAST_CELL),Math.floorDiv(z0,EndPlan.BLAST_CELL));
         if(blast!=null&&Math.abs(x0+7-blast.x())<=EndPlan.BLAST_BOUND+8&&Math.abs(z0+7-blast.z())<=EndPlan.BLAST_BOUND+8){
-            for(int x=Math.max(x0,blast.x()-blast.radius());x<=Math.min(x0+15,blast.x()+blast.radius());x++)
-                for(int z=Math.max(z0,blast.z()-blast.radius());z<=Math.min(z0+15,blast.z()+blast.radius());z++)
-                    for(int y=Math.max(min,blast.y()-blast.radius());y<=Math.min(max,blast.y()+blast.radius());y++){
-                        if(!blast.cavity(x+.5,y+.5,z+.5))continue;
+            int pad=(int)Math.ceil(blast.radius()+2);
+            for(int x=Math.max(x0,blast.x()-pad);x<=Math.min(x0+15,blast.x()+pad);x++)
+                for(int z=Math.max(z0,blast.z()-pad);z<=Math.min(z0+15,blast.z()+pad);z++)
+                    for(int y=Math.max(min,blast.y()-pad);y<=Math.min(max,blast.y()+pad);y++){
                         var p=new BlockPos(x,y,z);var old=c.getBlockState(p);
-                        if(old.is(Blocks.END_STONE)||old.is(Blocks.OBSIDIAN)||old.is(Blocks.BLACKSTONE)||old.is(Blocks.TUFF)||old.is(Blocks.AMETHYST_BLOCK)||old.is(Blocks.OCHRE_FROGLIGHT)){
+                        boolean natural=old.is(Blocks.END_STONE)||old.is(Blocks.OBSIDIAN)||old.is(Blocks.BLACKSTONE)||old.is(Blocks.TUFF)||old.is(Blocks.AMETHYST_BLOCK)||old.is(Blocks.OCHRE_FROGLIGHT);
+                        if(blast.core(x+.5,y+.5,z+.5)&&(natural||old.isAir())){
+                            c.setBlockState(p,Blocks.OBSIDIAN.defaultBlockState(),false);changed=true;
+                        }else if(blast.cavity(x+.5,y+.5,z+.5)&&natural){
                             c.setBlockState(p,Blocks.AIR.defaultBlockState(),false);changed=true;
+                        }else if(old.is(Blocks.END_STONE)){
+                            double d=new EndPlan.V(x+.5-blast.x(),y+.5-blast.y(),z+.5-blast.z()).length();
+                            if(d<=blast.radius()+1.6&&d>=blast.radius()){
+                                c.setBlockState(p,terrain.mineral(x,y,z),false);changed=true;
+                            }
                         }
                     }
             for(var shard:blast.shards()){
@@ -62,7 +70,7 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
                         if(!shard.contains(x+.5,y+.5,z+.5))continue;
                         var s=shard.sourceAt(x+.5,y+.5,z+.5);
                         int a=(int)Math.floor(s.x()),b=(int)Math.floor(s.y()),e=(int)Math.floor(s.z());
-                        if(blast.cavity(s.x(),s.y(),s.z())&&terrain.solid(a,b,e))
+                        if(blast.cavity(s.x(),s.y(),s.z())&&!blast.core(s.x(),s.y(),s.z())&&terrain.solid(a,b,e))
                             changed|=air(c,x,y,z,terrain.sourceMaterial(a,b,e));
                     }
             }

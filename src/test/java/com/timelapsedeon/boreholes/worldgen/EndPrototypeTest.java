@@ -35,6 +35,28 @@ class EndPrototypeTest {
         }
         assertTrue(count>5);assertTrue(lengths.size()>3);
     }
+    @Test void whaleCentersGuaranteedSpacing(){
+        for(int seed=0;seed<5;seed++){
+            var centers=new java.util.ArrayList<int[]>();
+            for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++){
+                var c=EndPlan.whaleCenter(seed,x,z);if(c!=null)centers.add(c);
+            }
+            for(int i=0;i<centers.size();i++)for(int j=i+1;j<centers.size();j++){
+                var a=centers.get(i);var b=centers.get(j);
+                assertTrue(Math.hypot(a[0]-b[0],a[1]-b[1])>=EndPlan.WHALE_MIN_SPACING);
+            }
+        }
+    }
+    @Test void smallBlastKeepsCoreAndSeparateDebris(){
+        for(double radius:new double[]{5.5,10,21}){
+            var b=EndPlan.blast(2000,70,2000,radius,new EndPlan.V(1,.7,0),27,0,256);
+            assertTrue(b.core(2000,70,2000));
+            assertFalse(b.core(2000+radius-1,70,2000));
+            assertFalse(b.shards().isEmpty());
+            for(var a:b.shards())for(var s:b.shards())if(a!=s)
+                assertTrue(a.destination().sub(s.destination()).length()>=a.radius()+s.radius()+Math.max(2,radius/6)-1e-8);
+        }
+    }
     @Test void hangingPeaksTaper(){
         var p=new EndPlan.Peak(0,0,70,50,30,1);
         assertEquals(20,p.bottom(0,0));

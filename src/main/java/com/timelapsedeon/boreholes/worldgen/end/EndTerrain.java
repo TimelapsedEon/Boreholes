@@ -69,7 +69,7 @@ public final class EndTerrain {
         return memo(plans.whales,key(cx,cz),()->Optional.ofNullable(EndPlan.whale(seed,cx,cz,min(),max(),this::height))
             .map(WhaleModel::create)).orElse(null);
     }
-    private static final int GRID=24, RADIUS=36;
+    private static final int GRID=56, RADIUS=40;
     public EndTerrain(long seed,NoiseBasedChunkGenerator generator,LevelHeightAccessor level,RandomState noise){
         this.seed=seed;this.generator=generator;this.level=level;this.noise=noise;
         Cache<Context,Plans> contexts=WORLDS.asMap().computeIfAbsent(noise,ignored->CacheBuilder.newBuilder().maximumSize(2).build());
@@ -95,12 +95,12 @@ public final class EndTerrain {
     }
     private EndPlan.Peak computePeak(int gx,int gz){
         var r=new Random(seed^0x26B139B17L^(gx*341873128712L)^(gz*132897987541L));
-        int x=gx*GRID+6+r.nextInt(12),z=gz*GRID+6+r.nextInt(12);
+        int x=gx*GRID+18+r.nextInt(20),z=gz*GRID+18+r.nextInt(20);
         EndPlan.Peak p=null;
         // A broad land footprint, not tiny detached islands. The central fight island is excluded.
         if(Math.hypot(x,z)>1000&&height(x,z)>min()+45&&height(x+24,z)>min()+35&&height(x-24,z)>min()+35&&height(x,z+24)>min()+35&&height(x,z-24)>min()+35){
-            int b=base(x,z),depth=Math.min(24+r.nextInt(37),b-min()-3);
-            if(depth>=10)p=new EndPlan.Peak(x,z,b,depth,24+r.nextInt(13),r.nextLong());
+            int b=base(x,z),depth=Math.min(26+r.nextInt(38),b-min()-3);
+            if(depth>=10)p=new EndPlan.Peak(x,z,b,depth,15+r.nextInt(22),r.nextLong());
         }
         return p;
     }
@@ -115,9 +115,15 @@ public final class EndTerrain {
     public int lower(int x,int z,int base,List<EndPlan.Peak> list){
         int bottom=base;
         for(var p:list){
-            // Attach only where an existing island column has continuous overlapping rock.
-            if(base>p.base()+9||base<p.base()-18)continue;
-            bottom=Math.min(bottom,p.bottom(x,z));
+            // Outside a peak's actual footprint it contributes ZERO relief. The old
+            // absolute-base comparison extended whole slabs even beyond the peak radius.
+            int relief=p.base()-p.bottom(x,z);
+            if(relief<=0)continue;
+            if(base>p.base()+16||base<p.base()-20)continue;
+            // Keep tips pointed even where neighboring native columns approach the void floor.
+            double fraction=relief/(double)p.depth();
+            int available=Math.min(p.depth(),Math.max(0,base-min()-3));
+            bottom=Math.min(bottom,base-(int)Math.round(available*fraction));
         }
         return Math.max(min()+3,bottom);
     }
@@ -142,27 +148,39 @@ public final class EndTerrain {
         return Blocks.END_STONE.defaultBlockState();
     }
     public BlockState sourceMaterial(int x,int y,int z){
-        return air(x,y,z)?mineral(x,y,z):Blocks.END_STONE.defaultBlockState();
+        // The same world-space mineral field dresses the exposed cavity wall and
+        // follows the inverse-transformed ejecta into the void.
+        return mineral(x,y,z);
     }
     public EndPlan.Blast blast(int cx,int cz){
         return memo(plans.blasts,key(cx,cz),()->Optional.ofNullable(computeBlast(cx,cz))).orElse(null);
     }
     private EndPlan.Blast computeBlast(int cx,int cz){
         var r=new Random(seed^0xEDAA7217L^(cx*341873128712L)^(cz*132897987541L));
-        if(r.nextDouble()>.52)return null;
+        if(r.nextDouble()>.67)return null;
         int x=cx*EndPlan.BLAST_CELL+EndPlan.BLAST_BOUND+2+r.nextInt(EndPlan.BLAST_CELL-2*EndPlan.BLAST_BOUND-4);
         int z=cz*EndPlan.BLAST_CELL+EndPlan.BLAST_BOUND+2+r.nextInt(EndPlan.BLAST_CELL-2*EndPlan.BLAST_BOUND-4);
         if(Math.hypot(x,z)<1100||height(x,z)<min()+40)return null;
         int b=base(x,z),top=height(x,z);var list=peaks(x,z,x,z);
-        int bottom=lower(x,z,b,list),mode=r.nextInt(4),rad=24+r.nextInt(12);
+        int bottom=lower(x,z,b,list),mode=r.nextInt(4);
+        double rad=(11+r.nextInt(32))/2.0; // diameter 11–42, largest = 60% of previous maximum
         double angle=r.nextDouble()*Math.PI*2,dy;
         int y;
-        if(mode==0){y=top-4;dy=.85;}
+        if(mode==0){y=top-2;dy=2.0;}
         else if(mode==1){y=(b+top)/2;dy=.10;}
-        else if(mode==2){if(bottom>=b-7)return null;y=bottom+8;dy=-.60;}
-        else {y=b-3;dy=-.35;}
+        else if(mode==2&&bottom<b-5){y=bottom+Math.max(2,(int)(rad*.20));dy=-.75;}
+        else {y=b-2;dy=-.45;}
+        // Favor an outward-facing slope for the lateral and underside cases.
+        if(mode!=0){
+            int lowest=Integer.MAX_VALUE;double start=angle;
+            for(int i=0;i<8;i++){
+                double a=start+i*Math.PI/4;
+                int h=height(x+(int)Math.round((rad+20)*Math.cos(a)),z+(int)Math.round((rad+20)*Math.sin(a)));
+                if(h<lowest){lowest=h;angle=a;}
+            }
+        }
+        y=Math.max(min()+3,y);
         var axis=new EndPlan.V(Math.cos(angle),dy,Math.sin(angle));
-        if(y-rad<min())y=min()+rad;
         return EndPlan.blast(x,y,z,rad,axis,r.nextLong(),min(),max());
     }
 }
