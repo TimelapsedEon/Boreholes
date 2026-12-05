@@ -503,13 +503,19 @@ public final class HarvestSite {
                 for(var n:nodes)if(railRun(n))break;
         }
     }
-    public static Model create(EndPlan.Whale w){
+    public static Model create(EndPlan.Whale w){return create(w,true);}
+    // Baseline retained for deterministic regression of the architectural overlay.
+    public static Model create(EndPlan.Whale w,boolean cityStyle){
         var nodes=nodes(w);var b=new Builder();
         for(var n:nodes){b.deck(n);b.details(n,w.salt());b.access.add(Builder.gate(n).above());}
         for(int i=1;i<7;i++)b.link(nodes.get(i-1),nodes.get(i));
         for(int i=7;i<nodes.size();i++)b.link(nodes.get(i-6),nodes.get(i));
         b.circulation();
         b.essentialFurnishings(nodes);
+        if(cityStyle){
+            var baseline=new Model(nodes,Map.of(),bounds(w),Map.copyOf(b.blocks),List.copyOf(b.shafts),List.copyOf(b.access),Set.copyOf(b.walk));
+            HarvestCityStyle.apply(b.blocks,b.reserved.keySet(),baseline);
+        }
         var chunks=new HashMap<Long,List<Voxel>>();
         for(var e:b.blocks.entrySet()){
             var p=e.getKey();chunks.computeIfAbsent(key(p.getX()>>4,p.getZ()>>4),ignored->new ArrayList<>()).add(new Voxel(p,e.getValue()));

@@ -48,6 +48,24 @@ class HarvestSiteTest {
             assertEquals(2,site.blocks().values().stream().filter(s->s.is(Blocks.CHEST)).count());
         }
     }
+    @Test void vanillaCityStyleUsesInstalledTemplatesAndPreservesCirculation(){
+        var parts=com.timelapsedeon.boreholes.worldgen.end.HarvestCityStyle.parts();
+        assertEquals(6,parts.size());
+        assertTrue(parts.get("base_roof").blocks().stream().anyMatch(v->v.state().is(Blocks.PURPUR_STAIRS)));
+        assertTrue(parts.get("base_floor").blocks().stream().anyMatch(v->v.state().is(Blocks.MAGENTA_STAINED_GLASS)));
+        for(double curl:new double[]{3.7,4.9}){
+            var w=EndPlan.fitHarvest(6000,-8000,500,1.2,curl,19,0,256);
+            assertNotNull(w);
+            var before=HarvestSite.create(w,false);var after=HarvestSite.create(w);
+            assertEquals(before.nodes(),after.nodes());assertEquals(before.shafts(),after.shafts());
+            assertEquals(before.walk(),after.walk());
+            assertTrue(after.reachable().containsAll(before.reachable()),"style must not block a previously accessible voxel");
+            assertTrue(after.reachable().containsAll(after.access()));
+            assertTrue(after.blocks().size()>before.blocks().size()+100,"meaningful architectural addition");
+            assertTrue(after.blocks().values().stream().anyMatch(s->s.is(Blocks.MAGENTA_STAINED_GLASS)));
+            assertEquals(2,after.blocks().values().stream().filter(s->s.is(Blocks.CHEST)).count());
+        }
+    }
     @Test void clearanceUsesRoundedMargin(){
         var c=HarvestSite.clearance(new HarvestSite.Bounds(-20,8,-30,40,240,30));
         assertTrue(c.contains(-20,-30));assertTrue(c.contains(-36,0));
