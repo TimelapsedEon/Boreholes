@@ -140,7 +140,7 @@ public final class EndPlan {
         // Retain the original ordinary candidate RNG sequence; harvest uses independent site
         // search and fit. Inner-ring reserved candidate can never be a harvest site.
         var choice=new Random(seed^0xE77C431D5L^(cx*341873128712L)^(cz*132897987541L));
-        if(radius>1200&&choice.nextDouble()<.30){
+        if(radius>1200&&choice.nextDouble()<.70){
             Whale site=harvestCandidate(seed,cx,cz,min,max,height,biome,center,choice);
             if(site!=null)return site;
         }
@@ -206,7 +206,7 @@ public final class EndPlan {
                     if(top>min+3)land++;
                     if(b==0&&top>min+3)thick=true;
                 }
-            if(total==0||thick||other*5>total||land*5>total*2)continue;
+            if(total==0||thick||other*5>total||land*100>total*55)continue;
             // Prefer empty space, then predominantly Small End Islands. A sparse barrens
             // site is also valid. Never clear sampled highlands/midlands terrain.
             double score=land/(double)total*4+other/(double)total*2+(1-small/(double)total)*.25;

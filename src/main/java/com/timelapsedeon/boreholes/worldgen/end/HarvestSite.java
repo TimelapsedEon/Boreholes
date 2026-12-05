@@ -32,8 +32,33 @@ public final class HarvestSite {
     }
     public static Clearance clearance(Bounds b){return new Clearance(b.minX(),b.maxX(),b.minZ(),b.maxZ());}
     public record Voxel(BlockPos pos,BlockState state){}
-    public record Model(List<Node> nodes,Map<Long,List<Voxel>> chunks,Bounds bounds) {
+    public record Shaft(int x,int z,int low,int high){}
+    public record Model(List<Node> nodes,Map<Long,List<Voxel>> chunks,Bounds bounds,
+                        Map<BlockPos,BlockState> blocks,List<Shaft> shafts,List<BlockPos> access,Set<BlockPos> walk){
         public List<Voxel> voxels(int cx,int cz){return chunks.getOrDefault(key(cx,cz),List.of());}
+        public boolean occupies(BlockPos p){return blocks.containsKey(p);}
+        public BlockState state(BlockPos p){return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
+        public boolean rung(BlockPos p){return state(p).is(Blocks.LADDER);}
+        public boolean foot(BlockPos p){
+            return (state(p).isAir()||rung(p))&&(state(p.above()).isAir()||rung(p.above()))
+                &&(rung(p)||!state(p.below()).isAir()&&!rung(p.below())&&!state(p.below()).is(RAILING.getBlock()));
+        }
+        /** Conservative discrete reachability through reserved paths and continuous ladders. */
+        public Set<BlockPos> reachable(){
+            var seen=new HashSet<BlockPos>();var q=new ArrayDeque<BlockPos>();
+            if(access.isEmpty()||!foot(access.get(0)))return Set.of();
+            q.add(access.get(0));seen.add(access.get(0));
+            while(!q.isEmpty()){
+                var a=q.remove();
+                for(var dir:Direction.Plane.HORIZONTAL){
+                    var b=a.relative(dir);
+                    if(foot(b)&&seen.add(b))q.add(b);
+                }
+                if(rung(a))for(var b:List.of(a.above(),a.below()))
+                    if(rung(b)&&foot(b)&&seen.add(b))q.add(b);
+            }
+            return Set.copyOf(seen);
+        }
     }
     private static long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     private static BlockPos pos(EndPlan.V p){return new BlockPos((int)Math.floor(p.x()),(int)Math.floor(p.y()),(int)Math.floor(p.z()));}
@@ -53,7 +78,7 @@ public final class HarvestSite {
             var anchor=w.anatomy(t,0,0,i==0?-26*w.scale():0);
             var q=w.anatomy(t,sign*(off+8*w.scale()),0,i==0?-26*w.scale():0);
             var c=pos(q.add(new EndPlan.V(0,-4,0)));
-            out.add(new Node(c,pos(anchor),i==2?13:5+r.nextInt(3),i==2?10:5+r.nextInt(3),roles[i]));
+            out.add(new Node(c,pos(anchor),i==2?13:6+r.nextInt(3),i==2?10:6+r.nextInt(3),roles[i]));
         }
         for(int i=0;i<3;i++){
             double t=.22+i*.13;
@@ -61,7 +86,7 @@ public final class HarvestSite {
             double across=s*(i==2?47:36)*w.scale();
             var anchor=w.anatomy(t,across,-23*w.scale(),0);
             var q=w.anatomy(t,across+s*12,-23*w.scale(),0);
-            out.add(new Node(pos(q.add(new EndPlan.V(0,-3,0))),pos(anchor),5+r.nextInt(3),5, i==2?Role.FLIPPER:Role.RIB));
+            out.add(new Node(pos(q.add(new EndPlan.V(0,-3,0))),pos(anchor),6+r.nextInt(3),6, i==2?Role.FLIPPER:Role.RIB));
         }
         return List.copyOf(out);
     }
@@ -76,14 +101,20 @@ public final class HarvestSite {
         }
         for(var n:nodes(w)){
             var p=n.center();
-            x0=Math.min(x0,p.getX()-n.rx()-6);x1=Math.max(x1,p.getX()+n.rx()+6);
-            z0=Math.min(z0,p.getZ()-n.rz()-6);z1=Math.max(z1,p.getZ()+n.rz()+6);
+            x0=Math.min(x0,p.getX()-n.rx()-18);x1=Math.max(x1,p.getX()+n.rx()+18);
+            z0=Math.min(z0,p.getZ()-n.rz()-18);z1=Math.max(z1,p.getZ()+n.rz()+18);
             y0=Math.min(y0,p.getY()-9);y1=Math.max(y1,p.getY()+9);
         }
         return new Bounds((int)Math.floor(x0),(int)Math.floor(y0),(int)Math.floor(z0),(int)Math.ceil(x1),(int)Math.ceil(y1),(int)Math.ceil(z1));
     }
     private static final class Builder{
         final Map<BlockPos,BlockState> blocks=new LinkedHashMap<>();
+        final Set<BlockPos> walk=new LinkedHashSet<>(), deckFloors=new HashSet<>();
+        final List<Shaft> shafts=new ArrayList<>();
+        final List<BlockPos> access=new ArrayList<>();
+        final Map<BlockPos,BlockState> reserved=new LinkedHashMap<>();
+        static final BlockState AIR=Blocks.AIR.defaultBlockState();
+        void reserve(BlockPos p,BlockState state){reserved.put(p,state);}
         void put(int x,int y,int z,BlockState state){blocks.put(new BlockPos(x,y,z),state);}
         void put(BlockPos p,BlockState state){blocks.put(p,state);}
         void clear(int x,int y,int z){blocks.remove(new BlockPos(x,y,z));}
@@ -97,14 +128,28 @@ public final class HarvestSite {
             int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
             for(int u=-n.rx;u<=n.rx;u++)for(int v=-n.rz;v<=n.rz;v++){
                 if(Math.abs(u)==n.rx&&Math.abs(v)==n.rz)continue;
-                put(x+u,y,z+v,(Math.abs(u)==n.rx||Math.abs(v)==n.rz||Math.floorMod(u,5)==0)?BRICK:DECK);
-                if(Math.abs(u)==n.rx||Math.abs(v)==n.rz)put(x+u,y+1,z+v,RAILING);
+                boolean edge=Math.abs(u)==n.rx||Math.abs(v)==n.rz;
+                put(x+u,y,z+v,(edge||Math.floorMod(u,5)==0)?BRICK:DECK);
+                deckFloors.add(new BlockPos(x+u,y,z+v));
+                if(edge||Math.floorMod(u,4)==0||Math.floorMod(v,4)==0)put(x+u,y-1,z+v,edge?PILLAR:BRICK);
+                if(edge||Math.floorMod(u,5)==0&&Math.floorMod(v,3)==0)put(x+u,y-2,z+v,PILLAR);
+                if(edge){
+                    put(x+u,y+1,z+v,RAILING);
+                    if(Math.floorMod(u+v,5)==0){
+                        put(x+u,y-3,z+v,BRICK);
+                        put(x+u,y-4,z+v,Blocks.PURPUR_SLAB.defaultBlockState());
+                    }
+                }
             }
             // Local cantilevers connect to the anatomy instead of hanging from an external tower.
             for(int side:new int[]{-1,1}){
                 var a=new BlockPos(x+side*(n.rx-2),y-1,z);
                 var b=new BlockPos(x+side*(n.rx-2),y-5,z);
                 beam(a,b,PILLAR);beam(b,n.anchor,DARK);
+                beam(a.offset(0,0,2),b.offset(0,0,2),PILLAR);
+                beam(b.offset(0,0,2),n.anchor,PILLAR);
+                beam(a.offset(0,0,-2),b.offset(0,0,-2),PILLAR);
+                beam(b.offset(0,0,-2),n.anchor,PILLAR);
             }
             for(int u:new int[]{-n.rx+2,n.rx-2})for(int v:new int[]{-n.rz+2,n.rz-2}){
                 put(x+u,y+1,z+v,PILLAR);put(x+u,y+2,z+v,ROD);
@@ -150,6 +195,12 @@ public final class HarvestSite {
             if(n.role==Role.CAMP){
                 room(n,x-7,z-4,4,4,true);
                 room(n,x+7,z-4,4,4,false);
+                put(x+10,y+1,z+4,Blocks.ENDER_CHEST.defaultBlockState());
+                put(x+8,y+1,z+4,Blocks.CHEST.defaultBlockState());
+                put(x+10,y+1,z+5,Blocks.BARREL.defaultBlockState());
+                put(x+10,y+2,z+5,Blocks.BARREL.defaultBlockState());
+                for(int v=-7;v<=-1;v+=3){put(x-12,y+1,z+v,PILLAR);put(x-12,y+2,z+v,ROD);}
+                for(int u=-10;u<=10;u+=5)put(x+u,y+3,z-9,Blocks.IRON_BARS.defaultBlockState());
                 // Central mess and supply aisle, open to the rest of the site.
                 for(int u=-3;u<=3;u++)put(x+u,y+1,z+6,Blocks.PURPUR_SLAB.defaultBlockState());
                 for(int u:new int[]{-4,4})put(x+u,y+1,z+6,Blocks.BARREL.defaultBlockState());
@@ -168,6 +219,28 @@ public final class HarvestSite {
                 put(x+n.rx-2,y+1,z-n.rz+2,Blocks.OBSIDIAN.defaultBlockState());
                 put(x+n.rx-2,y+2,z-n.rz+2,Blocks.OBSIDIAN.defaultBlockState());
                 put(x+n.rx-3,y+1,z-n.rz+2,Blocks.ANVIL.defaultBlockState());
+                // Role-specific clutter, shelter and work surfaces, not identical empty decks.
+                var random=new Random(salt^n.role.ordinal()*0x4151L^n.center.asLong());
+                if(n.role==Role.SKULL)put(x-n.rx+2,y+1,z+1,Blocks.CHEST.defaultBlockState());
+                if(n.role==Role.SPINE||n.role==Role.RIB){
+                    for(int u=-n.rx+1;u<=-n.rx+4;u++){
+                        put(x+u,y+1,z-1,Blocks.BARREL.defaultBlockState());
+                        if(random.nextBoolean())put(x+u,y+2,z-1,Blocks.BARREL.defaultBlockState());
+                        put(x+u,y+4,z-2,Blocks.PURPUR_SLAB.defaultBlockState());
+                        put(x+u,y+4,z-1,DECK);
+                        put(x+u,y+4,z,Blocks.PURPUR_SLAB.defaultBlockState());
+                    }
+                    for(int u:new int[]{-n.rx+1,-n.rx+4})for(int k=1;k<=3;k++)put(x+u,y+k,z-2,PILLAR);
+                    put(x-n.rx+2,y+3,z-1,Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING,Direction.DOWN));
+                }else{
+                    put(x-n.rx+2,y+1,z+2,Blocks.SMITHING_TABLE.defaultBlockState());
+                    put(x-n.rx+2,y+2,z+2,Blocks.IRON_BARS.defaultBlockState());
+                    put(x-n.rx+3,y+1,z+2,Blocks.BARREL.defaultBlockState());
+                }
+                for(int v=-n.rz+2;v<=-2;v+=3){
+                    put(x+n.rx-1,y+1,z+v,PILLAR);
+                    put(x+n.rx-1,y+2,z+v,Blocks.IRON_BARS.defaultBlockState());
+                }
                 // A small hoist, with chains and a supported task lamp.
                 int hx=x+n.rx-2,hz=z+n.rz-2;
                 for(int k=1;k<=5;k++)put(hx,y+k,hz,PILLAR);
@@ -186,75 +259,162 @@ public final class HarvestSite {
                 }
             }
         }
-        // Horizontal walk segment. Edges have railings, center stays clear.
-        void walkway(BlockPos a,BlockPos b){
-            int x=a.getX(),z=a.getZ(),y=a.getY(),dx=Integer.compare(b.getX(),x),dz=Integer.compare(b.getZ(),z);
-            if(dx!=0&&dz!=0)throw new IllegalArgumentException("non-cardinal path");
-            int steps=Math.abs(b.getX()-x)+Math.abs(b.getZ()-z);
-            if(steps==0){floor(x,y,z,0,1);return;}
+        // A route is a union of floor voxels. Rails, headroom and shafts are resolved
+        // in separate passes, so orthogonal joins cannot leave internal walls.
+        static void strip(Set<BlockPos> out,BlockPos a,BlockPos b){
+            int dx=Integer.compare(b.getX(),a.getX()),dz=Integer.compare(b.getZ(),a.getZ());
+            int steps=Math.abs(b.getX()-a.getX())+Math.abs(b.getZ()-a.getZ());
+            if(a.getY()!=b.getY()||dx!=0&&dz!=0)throw new IllegalArgumentException("non-cardinal route");
             for(int i=0;i<=steps;i++){
-                int px=x+i*dx,pz=z+i*dz;floor(px,y,pz,dx,dz);
-                if(i>0&&i<steps&&i%9==0){put(px+dz,y-1,pz-dx,PILLAR);put(px+dz,y-2,pz-dx,PILLAR);}
+                var p=a.offset(dx*i,0,dz*i);
+                for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)out.add(p.offset(u,0,v));
             }
         }
-        void floor(int x,int y,int z,int dx,int dz){
-            for(int k=-1;k<=1;k++){
-                int px=x+k*dz,pz=z-k*dx;
-                put(px,y,pz,k==0?DECK:BRICK);
-                for(int v=1;v<=3;v++)clear(px,y+v,pz);
-            }
-            for(int k:new int[]{-2,2}){int px=x+k*dz,pz=z-k*dx;put(px,y,pz,BRICK);put(px,y+1,pz,RAILING);}
+        static void elbow(Set<BlockPos> out,BlockPos a,BlockPos b,boolean xFirst){
+            var mid=xFirst?new BlockPos(b.getX(),a.getY(),a.getZ()):new BlockPos(a.getX(),a.getY(),b.getZ());
+            strip(out,a,mid);strip(out,mid,b);
         }
-        void landing(int x,int y,int z){
-            for(int u=-2;u<=2;u++)for(int v=-2;v<=2;v++){
-                put(x+u,y,z+v,BRICK);
-                for(int k=1;k<=3;k++)clear(x+u,y+k,z+v);
-            }
+        static BlockPos gate(Node n){return n.center.offset(0,0,n.rz-2);}
+        void landing(Set<BlockPos> out,int x,int y,int z){
+            for(int u=-3;u<=-1;u++)for(int v=-1;v<=1;v++)out.add(new BlockPos(x+u,y,z+v));
         }
-        void ladder(int x,int z,int low,int high){
-            // Ladders are backed by continuous masonry, with periodic intermediate landings.
-            for(int y=low;y<=high+1;y++){
-                put(x+1,y,z,PILLAR);
-                if(y>low)put(x,y,z,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
-                if(y>low&&y<high&&Math.floorMod(y-low,12)==0){
-                    for(int u=-3;u<=-1;u++)for(int v=-2;v<=2;v++)put(x+u,y,z+v,BRICK);
+        Set<BlockPos> shaftProtected(Shaft s){
+            var out=new HashSet<BlockPos>();
+            for(int y=s.low;y<=s.high+2;y++){
+                out.add(new BlockPos(s.x,y,s.z));out.add(new BlockPos(s.x+1,y,s.z));
+            }
+            return out;
+        }
+        int conflicts(Set<BlockPos> candidate,Shaft shaft){
+            int cost=0;
+            for(var q:candidate){
+                // Different floor heights must not destroy one another's headroom.
+                for(int d:new int[]{-3,-2,-1,1,2,3})
+                    if(walk.contains(q.offset(0,d,0))||deckFloors.contains(q.offset(0,d,0)))cost+=10;
+                for(int d=1;d<=3;d++)if(candidate.contains(q.above(d)))cost+=10;
+            }
+            for(var s:shafts){
+                var protectedCells=shaftProtected(s);
+                for(var q:candidate)for(int d=0;d<=3;d++)if(protectedCells.contains(q.above(d)))cost+=30;
+            }
+            if(shaft!=null){
+                var protectedCells=shaftProtected(shaft);
+                for(var q:protectedCells){
+                    if(walk.contains(q)||deckFloors.contains(q))cost+=30;
+                    for(int d=1;d<=3;d++)if(walk.contains(q.below(d)))cost+=30;
+                    for(var s:shafts)if(q.getX()>=s.x-2&&q.getX()<=s.x+3&&Math.abs(q.getZ()-s.z)<=3&&q.getY()>=s.low&&q.getY()<=s.high+2)cost+=100;
                 }
             }
-            // Top and bottom landings allow access from the west; no floor through ladder.
-            for(int y:new int[]{low,high})for(int u=-3;u<=-1;u++)for(int v=-2;v<=2;v++)put(x+u,y,z+v,BRICK);
+            return cost;
         }
         void link(Node a,Node b){
-            int ax=a.center.getX(),ay=a.center.getY(),az=a.center.getZ();
-            int bx=b.center.getX(),by=b.center.getY(),bz=b.center.getZ();
-            // Route from the open side of each platform, avoiding residential/workshop interiors.
-            int ae=az+a.rz+2,be=bz+b.rz+2;
-            int mx=(ax+bx)/2,mz=(ae+be)/2;
-            // Use a vertical backed climb if the height change is too steep for a short stair.
-            // This keeps routes character-scale without building a giant enclosing structure.
-            walkway(new BlockPos(ax,ay,az+a.rz-1),new BlockPos(ax,ay,ae));
-            walkway(new BlockPos(bx,by,bz+b.rz-1),new BlockPos(bx,by,be));
-            walkway(new BlockPos(ax,ay,ae),new BlockPos(mx,ay,ae));
-            walkway(new BlockPos(mx,ay,ae),new BlockPos(mx,ay,mz));
-            walkway(new BlockPos(bx,by,be),new BlockPos(mx-3,by,be));
-            walkway(new BlockPos(mx-3,by,be),new BlockPos(mx-3,by,mz));
-            landing(mx-3,by,mz);landing(mx-3,ay,mz);
-            walkway(new BlockPos(mx,ay,mz),new BlockPos(mx-3,ay,mz));
-            if(ay!=by){
-                ladder(mx,mz,Math.min(ay,by),Math.max(ay,by));
-                clear(mx,Math.max(ay,by),mz);
-            }else walkway(new BlockPos(mx,ay,mz),new BlockPos(mx-3,by,mz));
+            var ga=gate(a);var gb=gate(b);int ay=ga.getY(),by=gb.getY();
+            Set<BlockPos> best=null;Shaft chosen=null;int score=Integer.MAX_VALUE;
+            // Try compact direct routes, then offsets around the midpoint. Never route
+            // through a pre-existing ladder column by design if an alternative exists.
+            if(ay==by){
+                for(boolean xFirst:new boolean[]{true,false}){
+                    var trial=new LinkedHashSet<BlockPos>();elbow(trial,ga,gb,xFirst);
+                    int cost=conflicts(trial,null);if(cost<score){score=cost;best=trial;}
+                }
+            }else{
+                int mx=(ga.getX()+gb.getX())/2,mz=(ga.getZ()+gb.getZ())/2;
+                outer: for(int off:new int[]{0,5,-5,10,-10,14,-14})
+                    for(int oz:new int[]{0,5,-5,10,-10,14,-14})
+                        for(boolean xFirst:new boolean[]{true,false}){
+                            int x=mx+off,z=mz+oz;
+                            var s=new Shaft(x,z,Math.min(ay,by),Math.max(ay,by));
+                            var trial=new LinkedHashSet<BlockPos>();
+                            elbow(trial,ga,new BlockPos(x-2,ay,z),xFirst);
+                            elbow(trial,gb,new BlockPos(x-2,by,z),!xFirst);
+                            landing(trial,x,ay,z);landing(trial,x,by,z);
+                            var protectedCells=shaftProtected(s);
+                            // The shaft has no floors in its rung column, ever.
+                            trial.removeIf(protectedCells::contains);
+                            int cost=conflicts(trial,s);
+                            for(var q:trial)if(q.getX()==x&&q.getZ()==z)cost+=100;
+                            if(cost<score){score=cost;best=trial;chosen=s;}
+                            if(cost==0)break outer;
+                        }
+            }
+            if(best!=null)walk.addAll(best);
+            if(chosen!=null)shafts.add(chosen);
+        }
+        void circulation(){
+            for(var nAccess:access){
+                // Access points are one block above the deck. Keep the gate passage clear.
+                var q=nAccess.below();
+                for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)walk.add(q.offset(u,0,v));
+            }
+            // Periodic intermediate rest platforms, all beside the ladder.
+            for(var s:shafts)for(int y=s.low+12;y<s.high;y+=12)landing(walk,s.x,y,s.z);
+            for(var s:shafts)walk.removeIf(shaftProtected(s)::contains);
+            var allFloors=new HashSet<>(deckFloors);allFloors.addAll(walk);
+            for(var q:walk){
+                reserve(q,DECK);
+                for(int k=1;k<=3;k++)reserve(q.above(k),AIR);
+                put(q.below(),BRICK);
+                // Trusses and lamps at intervals, outside the reserved air corridor.
+                if(Math.floorMod(q.getX()+q.getZ(),7)==0)put(q.below(2),PILLAR);
+            }
+            for(var q:walk)for(var dir:Direction.Plane.HORIZONTAL){
+                var edge=q.relative(dir);
+                if(allFloors.contains(edge))continue;
+                put(edge,BRICK);put(edge.above(),RAILING);
+                put(edge.below(),PILLAR);
+                if(Math.floorMod(edge.getX()+edge.getZ(),7)==0){
+                    put(edge.below(2),BRICK);
+                    put(edge.above(2),PILLAR);put(edge.above(3),ROD);
+                }
+            }
+            // Final shaft pass: ladder at EVERY Y, including the high floor and the
+            // top exit rung. Landing floors are alongside the opening, never through it.
+            for(var s:shafts){
+                for(int y=s.low;y<=s.high+2;y++){
+                    var q=new BlockPos(s.x,y,s.z);
+                    reserve(q.east(),PILLAR);
+                    reserve(q,y==s.low||y==s.high+2?AIR:Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+                    // On the west the player can step straight onto the landing.
+                    if(y>s.low&&!walk.contains(q.west())&&!deckFloors.contains(q.west()))reserve(q.west(),AIR);
+                    for(int side:new int[]{-2,2}){
+                        var post=q.offset(1,0,side);
+                        put(post,PILLAR);
+                        if(Math.floorMod(y-s.low,8)==0){
+                            put(q.offset(1,0,side/2),BRICK);
+                            put(post.offset(-1,0,0),BRICK);
+                        }
+                    }
+                    if(Math.floorMod(y-s.low,12)==1)put(q.offset(1,0,1),ROD);
+                }
+                for(int y:new int[]{s.low,s.high}){
+                    var q=new BlockPos(s.x-1,y,s.z);
+                    reserve(q,BRICK);
+                    for(int d=1;d<=3;d++)reserve(q.above(d),AIR);
+                }
+            }
+            // Clear old railings at every union join; explicit AIR remains in model
+            // and is also the mask for bone excavation.
+            blocks.putAll(reserved);
         }
     }
     public static Model create(EndPlan.Whale w){
         var nodes=nodes(w);var b=new Builder();
-        for(var n:nodes){b.deck(n);b.details(n,w.salt());}
+        for(var n:nodes){b.deck(n);b.details(n,w.salt());b.access.add(Builder.gate(n).above());}
         for(int i=1;i<7;i++)b.link(nodes.get(i-1),nodes.get(i));
         for(int i=7;i<nodes.size();i++)b.link(nodes.get(i-6),nodes.get(i));
+        b.circulation();
         var chunks=new HashMap<Long,List<Voxel>>();
         for(var e:b.blocks.entrySet()){
             var p=e.getKey();chunks.computeIfAbsent(key(p.getX()>>4,p.getZ()>>4),ignored->new ArrayList<>()).add(new Voxel(p,e.getValue()));
         }
         chunks.replaceAll((k,v)->List.copyOf(v));
-        return new Model(nodes,Map.copyOf(chunks),bounds(w));
+        var base=bounds(w);
+        int x0=base.minX,y0=base.minY,z0=base.minZ,x1=base.maxX,y1=base.maxY,z1=base.maxZ;
+        for(var q:b.blocks.keySet()){
+            x0=Math.min(x0,q.getX());x1=Math.max(x1,q.getX());y0=Math.min(y0,q.getY());y1=Math.max(y1,q.getY());
+            z0=Math.min(z0,q.getZ());z1=Math.max(z1,q.getZ());
+        }
+        return new Model(nodes,Map.copyOf(chunks),new Bounds(x0,y0,z0,x1,y1,z1),
+            Map.copyOf(b.blocks),List.copyOf(b.shafts),List.copyOf(b.access),Set.copyOf(b.walk));
     }
 }

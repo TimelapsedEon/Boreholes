@@ -16,7 +16,22 @@ class HarvestSiteTest {
             assertTrue(site.nodes().stream().anyMatch(n->n.role()==HarvestSite.Role.CAMP));
             assertTrue(site.nodes().stream().anyMatch(n->n.role()==HarvestSite.Role.RIB));
             assertEquals(site,HarvestSite.create(w));
-            boolean wool=false,rail=false,work=false;
+            boolean wool=false,rail=false,work=false,ender=false,chest=false;
+            assertFalse(site.shafts().isEmpty());
+            for(var shaft:site.shafts()){
+                for(int y=shaft.low()+1;y<=shaft.high()+1;y++){
+                    var q=new net.minecraft.core.BlockPos(shaft.x(),y,shaft.z());
+                    assertTrue(site.rung(q),"missing rung "+q);
+                    assertTrue(site.state(q.east()).is(Blocks.PURPUR_PILLAR),"missing backing "+q);
+                }
+                for(int y:new int[]{shaft.low(),shaft.high()}){
+                    var q=new net.minecraft.core.BlockPos(shaft.x()-1,y,shaft.z());
+                    assertFalse(site.state(q).isAir());assertTrue(site.state(q.above()).isAir());
+                    assertTrue(site.state(q.above(2)).isAir());
+                }
+            }
+            assertTrue(site.reachable().containsAll(site.access()),"all platform gates should connect");
+            for(var q:site.access()){assertTrue(site.occupies(q));assertTrue(site.state(q).isAir());assertTrue(site.state(q.above()).isAir());}
             for(var e:site.chunks().entrySet())for(var v:e.getValue()){
                 var p=v.pos();
                 assertTrue(p.getY()>=0&&p.getY()<256);
@@ -26,8 +41,9 @@ class HarvestSiteTest {
                 wool|=v.state().is(Blocks.PURPLE_WOOL);
                 rail|=v.state().is(Blocks.RAIL);
                 work|=v.state().is(Blocks.SMITHING_TABLE);
+                ender|=v.state().is(Blocks.ENDER_CHEST);chest|=v.state().is(Blocks.CHEST);
             }
-            assertTrue(wool&&rail&&work);
+            assertTrue(wool&&rail&&work&&ender&&chest);
         }
     }
     @Test void clearanceUsesRoundedMargin(){

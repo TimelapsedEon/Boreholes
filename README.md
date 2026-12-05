@@ -1,6 +1,6 @@
 # Boreholes & Cenotes
 
-**End development branch only:** v0.3.6 is the complete experimental End lineup with corrected Orrery core materials, not the approved main release. See [End prototype scope](docs/end-prototype.md).
+**End development branch only:** v0.3.7 is the complete experimental End lineup with expanded harvest-site construction and circulation, not the approved main release. See [End prototype scope](docs/end-prototype.md).
 
 Minecraft Java 1.21.1 / NeoForge 21.1.242 / Java 21. **Version 0.2.2 — completed Overworld + Nether baseline.** One JAR contains both dimensions. See [Nether completion and handoff](docs/nether-baseline.md) and the [historical Nether development notes](docs/nether-prototype.md).
 

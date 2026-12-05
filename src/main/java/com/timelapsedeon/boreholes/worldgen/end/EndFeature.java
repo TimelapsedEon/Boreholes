@@ -103,7 +103,11 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
                 var a=bone.a();var b=bone.b();
                 var seg=new RibcagePlan.Segment(new RibcagePlan.Point(a.x(),a.y(),a.z()),new RibcagePlan.Point(b.x(),b.y(),b.z()),bone.ra(),bone.rb(),false,-1,0);
                 SkeletalMath.rasterize(seg,x0,z0,min,max,(x,y,z,d,axis)->{
-                    var pos=new BlockPos(x,y,z);double g=Math.min(1,bone.dark()*.70+Math.sqrt(d)*.58);
+                    var pos=new BlockPos(x,y,z);
+                    // The planned camp owns its explicit solid AND air voxels; no bone
+                    // is placed there, so an intersecting path becomes an excavated passage.
+                    if(model.harvest()!=null&&model.harvest().occupies(pos))return;
+                    double g=Math.min(1,bone.dark()*.70+Math.sqrt(d)*.58);
                     double score=g+Math.sqrt(d)*.12;
                     if(score>=scores.getOrDefault(pos,Double.POSITIVE_INFINITY))return;
                     scores.put(pos,score);
@@ -124,9 +128,15 @@ public final class EndFeature extends Feature<NoneFeatureConfiguration> {
             // Architecture is indexed by destination chunk; never load adjacent chunks.
             for(var voxel:model.harvest().voxels(cp.x,cp.z)){
                 var pos=voxel.pos();var state=voxel.state();
-                if(pos.getY()<min||pos.getY()>max||!c.getBlockState(pos).isAir())continue;
-                if(state.hasBlockEntity())level.setBlock(pos,state,2);
-                else {c.setBlockState(pos,state,false);c.markPosForPostprocessing(pos);}
+                if(state.isAir()||pos.getY()<min||pos.getY()>max||!c.getBlockState(pos).isAir())continue;
+                if(state.hasBlockEntity()){
+                    if(level.setBlock(pos,state,2)&&state.is(Blocks.CHEST)){
+                        // Vanilla End City loot is deferred until first player access.
+                        net.minecraft.world.RandomizableContainer.setBlockEntityLootTable(level,
+                            net.minecraft.util.RandomSource.create(model.whale().salt()^pos.asLong()),pos,
+                            net.minecraft.world.level.storage.loot.BuiltInLootTables.END_CITY_TREASURE);
+                    }
+                }else {c.setBlockState(pos,state,false);c.markPosForPostprocessing(pos);}
                 changed=true;
             }
         }

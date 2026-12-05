@@ -37,3 +37,6 @@ Owner approved Orrery shape but requested metallic inner sphere and separation a
 
 ## v0.3.6 Orrery core correction
 Owner clarified iron is the innermost solid sphere (radius 3), surrounded by obsidian (out to radius 7), not vice versa. Existing crying obsidian accents and exterior apparatus unchanged. Regression assertions reversed accordingly. All v0.3.5 placement and other formations retained; fresh chunks required for the material correction. Main remains frozen.
+
+## v0.3.7 harvest site revision
+See [implementation spec](harvest-site-v0.3.7-spec.md). Thicker structural decks and ribs, role-specific shelter/work details, logistics ender chest and seeded vanilla End City loot chests. Union of walkway floors, final explicit air/solid mask and continuous backed ladder shaft pass; bone rasterizer honors planned construction and passage voxels. No trapdoors. Harvest selection 70%, sparse land allowance 55%, existing highland/midland checks and spacing retained. Model reachability is discrete, not actual player physics; clearance sampling, overlapping paths and structure vetoes can still affect real-world traversal. Other formation geometry unchanged. Fresh chunks only. No merge.
