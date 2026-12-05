@@ -30,7 +30,8 @@ class HarvestSiteTest {
                     assertTrue(site.state(q.above(2)).isAir());
                 }
             }
-            assertTrue(site.reachable().containsAll(site.access()),"all platform gates should connect");
+            var reached=site.reachable();
+            assertTrue(reached.containsAll(site.access()),()->"curl="+curl+" shafts="+site.shafts()+" missing="+site.access().stream().filter(q->!reached.contains(q)).toList());
             for(var q:site.access()){assertTrue(site.occupies(q));assertTrue(site.state(q).isAir());assertTrue(site.state(q.above()).isAir());}
             for(var e:site.chunks().entrySet())for(var v:e.getValue()){
                 var p=v.pos();

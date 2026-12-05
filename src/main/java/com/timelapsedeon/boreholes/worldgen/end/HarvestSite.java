@@ -66,6 +66,9 @@ public final class HarvestSite {
         PILLAR=Blocks.PURPUR_PILLAR.defaultBlockState(), DARK=Blocks.OBSIDIAN.defaultBlockState(),
         ROD=Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING,Direction.UP),
         RAILING=Blocks.END_STONE_BRICK_WALL.defaultBlockState();
+    private static BlockPos level(BlockPos p,EndPlan.Whale w){
+        return new BlockPos(p.getX(),w.y()+6*(int)Math.round((p.getY()-w.y())/6.0),p.getZ());
+    }
     public static List<Node> nodes(EndPlan.Whale w){
         var out=new ArrayList<Node>();var r=new Random(w.salt()^0x483ED67L);
         // Main work chain follows one side of the spine. Interior camp and rib/fin
@@ -77,7 +80,7 @@ public final class HarvestSite {
             double t=ts[i],off=(i==2?34:23)+r.nextInt(7);
             var anchor=w.anatomy(t,0,0,i==0?-26*w.scale():0);
             var q=w.anatomy(t,sign*(off+8*w.scale()),0,i==0?-26*w.scale():0);
-            var c=pos(q.add(new EndPlan.V(0,-4,0)));
+            var c=level(pos(q.add(new EndPlan.V(0,-4,0))),w);
             out.add(new Node(c,pos(anchor),i==2?13:6+r.nextInt(3),i==2?10:6+r.nextInt(3),roles[i]));
         }
         for(int i=0;i<3;i++){
@@ -86,7 +89,7 @@ public final class HarvestSite {
             double across=s*(i==2?47:36)*w.scale();
             var anchor=w.anatomy(t,across,-23*w.scale(),0);
             var q=w.anatomy(t,across+s*12,-23*w.scale(),0);
-            out.add(new Node(pos(q.add(new EndPlan.V(0,-3,0))),pos(anchor),6+r.nextInt(3),6, i==2?Role.FLIPPER:Role.RIB));
+            out.add(new Node(level(pos(q.add(new EndPlan.V(0,-3,0))),w),pos(anchor),6+r.nextInt(3),6, i==2?Role.FLIPPER:Role.RIB));
         }
         return List.copyOf(out);
     }
@@ -285,60 +288,92 @@ public final class HarvestSite {
             }
             return out;
         }
-        int conflicts(Set<BlockPos> candidate,Shaft shaft){
-            int cost=0;
-            for(var q:candidate){
-                // Different floor heights must not destroy one another's headroom.
-                for(int d:new int[]{-3,-2,-1,1,2,3})
-                    if(walk.contains(q.offset(0,d,0))||deckFloors.contains(q.offset(0,d,0)))cost+=10;
-                for(int d=1;d<=3;d++)if(candidate.contains(q.above(d)))cost+=10;
+        boolean clearShaft(Shaft s){
+            // Do not cut through another deck or route, including its headroom.
+            for(int y=s.low-3;y<=s.high+2;y++)for(int dx=0;dx<=1;dx++){
+                var q=new BlockPos(s.x+dx,y,s.z);
+                if(walk.contains(q)||deckFloors.contains(q))return false;
             }
-            for(var s:shafts){
-                var protectedCells=shaftProtected(s);
-                for(var q:candidate)for(int d=0;d<=3;d++)if(protectedCells.contains(q.above(d)))cost+=30;
+            for(var old:shafts){
+                if(s.high+2<old.low||old.high+2<s.low)continue;
+                if(Math.abs(s.x-old.x)<=5&&Math.abs(s.z-old.z)<=4)return false;
             }
-            if(shaft!=null){
-                var protectedCells=shaftProtected(shaft);
-                for(var q:protectedCells){
-                    if(walk.contains(q)||deckFloors.contains(q))cost+=30;
-                    for(int d=1;d<=3;d++)if(walk.contains(q.below(d)))cost+=30;
-                    for(var s:shafts)if(q.getX()>=s.x-2&&q.getX()<=s.x+3&&Math.abs(q.getZ()-s.z)<=3&&q.getY()>=s.low&&q.getY()<=s.high+2)cost+=100;
+            return true;
+        }
+        boolean blocked(BlockPos p,Shaft extra){
+            for(var s:shafts)if(blockedBy(p,s))return true;
+            return extra!=null&&blockedBy(p,extra);
+        }
+        boolean blockedBy(BlockPos p,Shaft s){
+            // Centerline must have room for its 3x3 deck/headroom.
+            return p.getY()<=s.high+2&&p.getY()+3>=s.low
+                &&p.getX()>=s.x-1&&p.getX()<=s.x+2&&Math.abs(p.getZ()-s.z)<=1;
+        }
+        boolean route(Set<BlockPos> out,BlockPos a,BlockPos b,Shaft extra){
+            // First try both elbows. Test every centerline cell, not the surrounding
+            // decorative edge, so the 3-wide passage never crosses a shaft column.
+            for(boolean xFirst:new boolean[]{true,false}){
+                var mid=xFirst?new BlockPos(b.getX(),a.getY(),a.getZ()):new BlockPos(a.getX(),a.getY(),b.getZ());
+                if(lineClear(a,mid,extra)&&lineClear(mid,b,extra)){
+                    strip(out,a,mid);strip(out,mid,b);return true;
                 }
             }
-            return cost;
+            int lx=Math.min(a.getX(),b.getX())-10,hx=Math.max(a.getX(),b.getX())+10;
+            int lz=Math.min(a.getZ(),b.getZ())-10,hz=Math.max(a.getZ(),b.getZ())+10;
+            var open=new PriorityQueue<BlockPos>(Comparator.comparingInt(q->Math.abs(q.getX()-b.getX())+Math.abs(q.getZ()-b.getZ())));
+            var parent=new HashMap<BlockPos,BlockPos>();
+            if(blocked(a,extra)||blocked(b,extra))return false;
+            open.add(a);parent.put(a,a);
+            while(!open.isEmpty()){
+                var q=open.remove();
+                if(q.equals(b)){
+                    while(!q.equals(a)){
+                        for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)out.add(q.offset(u,0,v));
+                        q=parent.get(q);
+                    }
+                    for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)out.add(a.offset(u,0,v));
+                    return true;
+                }
+                for(var dir:Direction.Plane.HORIZONTAL){
+                    var n=q.relative(dir);
+                    if(n.getX()<lx||n.getX()>hx||n.getZ()<lz||n.getZ()>hz||parent.containsKey(n)||blocked(n,extra))continue;
+                    parent.put(n,q);open.add(n);
+                }
+            }
+            return false;
+        }
+        boolean lineClear(BlockPos a,BlockPos b,Shaft extra){
+            int dx=Integer.compare(b.getX(),a.getX()),dz=Integer.compare(b.getZ(),a.getZ());
+            int steps=Math.abs(b.getX()-a.getX())+Math.abs(b.getZ()-a.getZ());
+            for(int i=0;i<=steps;i++)if(blocked(a.offset(dx*i,0,dz*i),extra))return false;
+            return true;
         }
         void link(Node a,Node b){
             var ga=gate(a);var gb=gate(b);int ay=ga.getY(),by=gb.getY();
-            Set<BlockPos> best=null;Shaft chosen=null;int score=Integer.MAX_VALUE;
-            // Try compact direct routes, then offsets around the midpoint. Never route
-            // through a pre-existing ladder column by design if an alternative exists.
             if(ay==by){
-                for(boolean xFirst:new boolean[]{true,false}){
-                    var trial=new LinkedHashSet<BlockPos>();elbow(trial,ga,gb,xFirst);
-                    int cost=conflicts(trial,null);if(cost<score){score=cost;best=trial;}
-                }
-            }else{
-                int mx=(ga.getX()+gb.getX())/2,mz=(ga.getZ()+gb.getZ())/2;
-                outer: for(int off:new int[]{0,5,-5,10,-10,14,-14})
-                    for(int oz:new int[]{0,5,-5,10,-10,14,-14})
-                        for(boolean xFirst:new boolean[]{true,false}){
-                            int x=mx+off,z=mz+oz;
-                            var s=new Shaft(x,z,Math.min(ay,by),Math.max(ay,by));
-                            var trial=new LinkedHashSet<BlockPos>();
-                            elbow(trial,ga,new BlockPos(x-2,ay,z),xFirst);
-                            elbow(trial,gb,new BlockPos(x-2,by,z),!xFirst);
-                            landing(trial,x,ay,z);landing(trial,x,by,z);
-                            var protectedCells=shaftProtected(s);
-                            // The shaft has no floors in its rung column, ever.
-                            trial.removeIf(protectedCells::contains);
-                            int cost=conflicts(trial,s);
-                            for(var q:trial)if(q.getX()==x&&q.getZ()==z)cost+=100;
-                            if(cost<score){score=cost;best=trial;chosen=s;}
-                            if(cost==0)break outer;
-                        }
+                var trial=new LinkedHashSet<BlockPos>();
+                if(route(trial,ga,gb,null))walk.addAll(trial);
+                return;
             }
-            if(best!=null)walk.addAll(best);
-            if(chosen!=null)shafts.add(chosen);
+            int mx=Math.floorDiv(ga.getX()+gb.getX(),2),mz=Math.floorDiv(ga.getZ()+gb.getZ(),2);
+            for(int off:new int[]{0,5,-5,10,-10,14,-14})
+                for(int oz:new int[]{0,5,-5,10,-10,14,-14}){
+                    int x=mx+off,z=mz+oz;
+                    var s=new Shaft(x,z,Math.min(ay,by),Math.max(ay,by));
+                    if(!clearShaft(s))continue;
+                    var trial=new LinkedHashSet<BlockPos>();
+                    if(!route(trial,ga,new BlockPos(x-2,ay,z),s))continue;
+                    if(!route(trial,gb,new BlockPos(x-2,by,z),s))continue;
+                    landing(trial,x,ay,z);landing(trial,x,by,z);
+                    for(int y=s.low+12;y<s.high;y+=12)landing(trial,x,y,z);
+                    boolean clash=false;
+                    for(var old:shafts){
+                        for(var q:shaftProtected(old))if(trial.contains(q)){clash=true;break;}
+                        if(clash)break;
+                    }
+                    if(clash)continue;
+                    walk.addAll(trial);shafts.add(s);return;
+                }
         }
         void circulation(){
             for(var nAccess:access){
@@ -346,8 +381,7 @@ public final class HarvestSite {
                 var q=nAccess.below();
                 for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)walk.add(q.offset(u,0,v));
             }
-            // Periodic intermediate rest platforms, all beside the ladder.
-            for(var s:shafts)for(int y=s.low+12;y<s.high;y+=12)landing(walk,s.x,y,s.z);
+            // Intermediate rest platforms were reserved during route selection.
             for(var s:shafts)walk.removeIf(shaftProtected(s)::contains);
             var allFloors=new HashSet<>(deckFloors);allFloors.addAll(walk);
             for(var q:walk){
