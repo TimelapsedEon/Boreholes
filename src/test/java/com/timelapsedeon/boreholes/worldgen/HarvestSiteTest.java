@@ -48,21 +48,33 @@ class HarvestSiteTest {
             assertEquals(2,site.blocks().values().stream().filter(s->s.is(Blocks.CHEST)).count());
         }
     }
-    @Test void vanillaCityStyleUsesInstalledTemplatesAndPreservesCirculation(){
+    @Test void vanillaCityModulesAreBuildingsNotRoofOverlay(){
         var parts=com.timelapsedeon.boreholes.worldgen.end.HarvestCityStyle.parts();
-        assertEquals(6,parts.size());
+        assertEquals(11,parts.size());
         assertTrue(parts.get("base_roof").blocks().stream().anyMatch(v->v.state().is(Blocks.PURPUR_STAIRS)));
-        assertTrue(parts.get("base_floor").blocks().stream().anyMatch(v->v.state().is(Blocks.MAGENTA_STAINED_GLASS)));
+        assertTrue(parts.get("second_floor_1").blocks().stream().anyMatch(v->v.state().is(Blocks.MAGENTA_STAINED_GLASS)));
         for(double curl:new double[]{3.7,4.9}){
             var w=EndPlan.fitHarvest(6000,-8000,500,1.2,curl,19,0,256);
             assertNotNull(w);
             var before=HarvestSite.create(w,false);var after=HarvestSite.create(w);
             assertEquals(before.nodes(),after.nodes());assertEquals(before.shafts(),after.shafts());
-            assertEquals(before.walk(),after.walk());
-            assertTrue(after.reachable().containsAll(before.reachable()),"style must not block a previously accessible voxel");
-            assertTrue(after.reachable().containsAll(after.access()));
-            assertTrue(after.blocks().size()>before.blocks().size()+100,"meaningful architectural addition");
-            assertTrue(after.blocks().values().stream().anyMatch(s->s.is(Blocks.MAGENTA_STAINED_GLASS)));
+            assertTrue(after.access().size()>=20,"room interiors must be access targets");
+            assertTrue(after.reachable().containsAll(after.access()),"room interiors and gates must connect");
+            // Require substantial genuine mid-wall template preservation, not
+            // simply roof blocks, using the actual native room at the skull.
+            var n=after.nodes().get(0);
+            var p=parts.get("third_floor_1");
+            int datum=com.timelapsedeon.boreholes.worldgen.end.HarvestCityStyle.floorLevel(p);
+            var origin=n.center().offset(-p.width()/2,-datum,-2-p.depth()/2);
+            int expected=0,retained=0;
+            for(var v:p.blocks()){
+                var q=v.pos();
+                if(q.getY()<=datum||q.getY()>datum+5)continue;
+                if(!v.state().is(Blocks.END_STONE_BRICKS)&&!v.state().is(Blocks.MAGENTA_STAINED_GLASS)&&!v.state().is(Blocks.PURPUR_PILLAR))continue;
+                expected++;if(after.state(origin.offset(q)).equals(v.state()))retained++;
+            }
+            assertTrue(expected>30&&retained>=expected*.50,()->"native skull room walls must survive the adaptation");
+            assertTrue(after.blocks().values().stream().filter(s->s.is(Blocks.MAGENTA_STAINED_GLASS)).count()>50);
             assertEquals(2,after.blocks().values().stream().filter(s->s.is(Blocks.CHEST)).count());
         }
     }

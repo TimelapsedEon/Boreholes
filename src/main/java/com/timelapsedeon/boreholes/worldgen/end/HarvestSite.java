@@ -106,13 +106,18 @@ public final class HarvestSite {
             var p=n.center();
             x0=Math.min(x0,p.getX()-n.rx()-18);x1=Math.max(x1,p.getX()+n.rx()+18);
             z0=Math.min(z0,p.getZ()-n.rz()-18);z1=Math.max(z1,p.getZ()+n.rz()+18);
-            y0=Math.min(y0,p.getY()-9);y1=Math.max(y1,p.getY()+9);
+            y0=Math.min(y0,p.getY()-12);y1=Math.max(y1,p.getY()+16);
         }
         return new Bounds((int)Math.floor(x0),(int)Math.floor(y0),(int)Math.floor(z0),(int)Math.ceil(x1),(int)Math.ceil(y1),(int)Math.ceil(z1));
     }
     private static final class Builder{
         final Map<BlockPos,BlockState> blocks=new LinkedHashMap<>();
         final Set<BlockPos> walk=new LinkedHashSet<>(), deckFloors=new HashSet<>();
+        final Set<BlockPos> cityFloors=new LinkedHashSet<>();
+        final List<HarvestCityStyle.Room> cityRooms=new ArrayList<>();
+        final Map<HarvestCityStyle.Room,Role> roomRoles=new LinkedHashMap<>();
+        final Map<HarvestCityStyle.Room,Node> roomOwners=new LinkedHashMap<>();
+        boolean city;
         final List<Shaft> shafts=new ArrayList<>();
         final List<BlockPos> access=new ArrayList<>();
         final Map<BlockPos,BlockState> reserved=new LinkedHashMap<>();
@@ -157,6 +162,107 @@ public final class HarvestSite {
             for(int u:new int[]{-n.rx+2,n.rx-2})for(int v:new int[]{-n.rz+2,n.rz-2}){
                 put(x+u,y+1,z+v,PILLAR);put(x+u,y+2,z+v,ROD);
             }
+        }
+        void cityNode(Node n){
+            int x=n.center.getX(),y=n.center.getY(),z=n.center.getZ();
+            // Keep the routing exclusion footprint used by the proven graph, but
+            // do not build the old rectangular deck. The actual floor comes from
+            // native room templates and small purpose-built balconies.
+            for(int u=-n.rx;u<=n.rx;u++)for(int v=-n.rz;v<=n.rz;v++){
+                if(Math.abs(u)==n.rx&&Math.abs(v)==n.rz)continue;
+                deckFloors.add(new BlockPos(x+u,y,z+v));
+            }
+            if(n.role==Role.CAMP){
+                addCityRoom(n,n.center.offset(-6,0,-3),"base_floor","base_roof",Role.CAMP);
+                addCityRoom(n,n.center.offset(6,0,-3),"base_floor","base_roof",Role.SPINE);
+            }else{
+                String name=n.role==Role.SKULL?"third_floor_1":
+                    n.role==Role.RIB||n.role==Role.SPINE?"second_floor_1":"base_floor";
+                String roof=name.startsWith("third")?"third_roof":name.startsWith("second")?"second_roof":"base_roof";
+                addCityRoom(n,n.center.offset(0,0,-2),name,roof,n.role);
+            }
+            // A three-wide working balcony on the bone-facing side, and the
+            // loading apron in front of each native building. No surrounding lawn.
+            int width=n.role==Role.CAMP?11:n.role==Role.SKULL?8:5;
+            for(int u=-width;u<=width;u++)for(int v=n.rz-3;v<=n.rz;v++)
+                cityFloor(new BlockPos(x+u,y,z+v));
+            int side=n.anchor.getX()<x?-1:1;
+            for(int u=side*(n.rx-3);Math.abs(u)<=n.rx+2;u+=side)
+                for(int v=-3;v<=2;v++)cityFloor(new BlockPos(x+u,y,z+v));
+            // Structural anchor trusses follow the fossil, using native purpur
+            // pillar masonry and obsidian anchors rather than a flat lawn deck.
+            for(int k:new int[]{-2,2}){
+                var a=new BlockPos(x+side*(n.rx-2),y-2,z+k);
+                var b=a.below(4);beam(a,b,PILLAR);beam(b,n.anchor,DARK);
+            }
+        }
+        void cityFloor(BlockPos p){
+            cityFloors.add(p);
+            var existing=blocks.getOrDefault(p,AIR);
+            if(!existing.is(Blocks.END_STONE_BRICKS)&&!existing.is(Blocks.PURPUR_BLOCK)&&!existing.is(Blocks.PURPUR_PILLAR))put(p,DECK);
+            if(blocks.getOrDefault(p.below(),AIR).isAir())put(p.below(),BRICK);
+        }
+        void addCityRoom(Node node,BlockPos c,String name,String roof,Role role){
+            var room=HarvestCityStyle.room(blocks,cityFloors,c,name,roof);
+            cityRooms.add(room);roomRoles.put(room,role);roomOwners.put(room,node);
+            HarvestCityStyle.entrance(blocks,room);
+        }
+        void cityConnections(List<Node> nodes){
+            // Connect native rooms to their existing platform gates. Both rooms
+            // in the main camp get a branch from the broad loading apron.
+            for(var room:cityRooms){
+                Node node=roomOwners.get(room);
+                var gate=gate(node);
+                var join=new BlockPos(room.center().getX(),room.floor(),gate.getZ());
+                strip(walk,gate,join);strip(walk,join,room.center());
+                access.add(room.center().above());
+            }
+            // Drop the virtual exclusion footprint now that shafts are selected.
+            deckFloors.clear();deckFloors.addAll(cityFloors);
+            HarvestCityStyle.bridges(blocks,walk,cityFloors);
+            for(var shaft:shafts)HarvestCityStyle.tower(blocks,shaft,cityFloors);
+            for(var floor:cityFloors){
+                if(!walk.contains(floor)&&blocks.getOrDefault(floor.above(),AIR).isAir()){
+                    boolean edge=false;
+                    for(var dir:Direction.Plane.HORIZONTAL)if(!cityFloors.contains(floor.relative(dir))&&!walk.contains(floor.relative(dir)))edge=true;
+                    if(edge&&cityRooms.stream().noneMatch(r->r.floor()==floor.getY()&&r.containsXZ(floor)))put(floor.above(),RAILING);
+                }
+            }
+        }
+        void cityFurnishings(List<Node> nodes){
+            // Actual imported rooms supply the walls/windows/roof. Furnish
+            // available interior corners after circulation so passage air wins.
+            for(var room:cityRooms){
+                Role role=roomRoles.get(room);
+                var items=role==Role.CAMP?List.of(Blocks.WHITE_WOOL,Blocks.PURPLE_WOOL,Blocks.PURPLE_WOOL,Blocks.BARREL,Blocks.ENDER_CHEST,Blocks.CHEST):
+                    role==Role.SKULL?List.of(Blocks.CHEST,Blocks.ANVIL,Blocks.BARREL,Blocks.OBSIDIAN,Blocks.CRAFTING_TABLE):
+                    role==Role.SPINE?List.of(Blocks.SMITHING_TABLE,Blocks.FURNACE,Blocks.BARREL,Blocks.ANVIL):
+                    List.of(Blocks.CRAFTING_TABLE,Blocks.BARREL,Blocks.OBSIDIAN,Blocks.HOPPER);
+                for(var item:items){
+                    boolean placed=false;
+                    for(int v=1;v<room.depth()-1&&!placed;v++)for(int u=1;u<room.width()-1&&!placed;u++){
+                        var p=new BlockPos(room.origin().getX()+u,room.floor(),room.origin().getZ()+v);
+                        if(furnishable(p)&&approach(p)){put(p.above(),item.defaultBlockState());placed=true;}
+                    }
+                }
+            }
+            // Extraction balconies retain compact hoists and cargo storage,
+            // but they are subordinate to the native buildings.
+            for(var n:nodes){
+                if(n.role!=Role.SKULL&&n.role!=Role.TAIL&&n.role!=Role.RIB)continue;
+                int side=n.anchor.getX()<n.center.getX()?-1:1;
+                var p=n.center.offset(side*n.rx,0,0);
+                if(!furnishable(p))continue;
+                for(int k=1;k<=4;k++){
+                    var q=p.above(k);if(!reserved.containsKey(q))put(q,PILLAR);
+                }
+                for(int k=1;k<=2;k++){
+                    var q=p.offset(-side*k,4,0);if(!reserved.containsKey(q))put(q,PILLAR);
+                }
+                var q=p.offset(-side*2,3,0);
+                if(!reserved.containsKey(q)&&blocks.getOrDefault(q,AIR).isAir())put(q,Blocks.CHAIN.defaultBlockState());
+            }
+            essentialFurnishings(nodes);
         }
         void room(Node n,int cx,int cz,int rx,int rz,boolean living){
             int y=n.center.getY();
@@ -385,20 +491,26 @@ public final class HarvestSite {
             for(var s:shafts)walk.removeIf(shaftProtected(s)::contains);
             var allFloors=new HashSet<>(deckFloors);allFloors.addAll(walk);
             for(var q:walk){
-                reserve(q,DECK);
+                var existing=blocks.getOrDefault(q,AIR);
+                reserve(q,city&&(existing.is(Blocks.END_STONE_BRICKS)||existing.is(Blocks.PURPUR_BLOCK)||existing.is(Blocks.PURPUR_PILLAR))?existing:DECK);
                 for(int k=1;k<=3;k++)reserve(q.above(k),AIR);
-                put(q.below(),BRICK);
+                if(!city||blocks.getOrDefault(q.below(),AIR).isAir())put(q.below(),BRICK);
                 // Trusses and lamps at intervals, outside the reserved air corridor.
                 if(Math.floorMod(q.getX()+q.getZ(),7)==0)put(q.below(2),PILLAR);
             }
             for(var q:walk)for(var dir:Direction.Plane.HORIZONTAL){
                 var edge=q.relative(dir);
                 if(allFloors.contains(edge))continue;
-                put(edge,BRICK);put(edge.above(),RAILING);
-                put(edge.below(),PILLAR);
+                if(city){
+                    // Native bridge walls and city room façades survive unless
+                    // they are actually inside a reserved passage.
+                    if(blocks.getOrDefault(edge,AIR).isAir())put(edge,BRICK);
+                    if(blocks.getOrDefault(edge.above(),AIR).isAir())put(edge.above(),RAILING);
+                    if(blocks.getOrDefault(edge.below(),AIR).isAir())put(edge.below(),PILLAR);
+                }else {put(edge,BRICK);put(edge.above(),RAILING);put(edge.below(),PILLAR);}
                 if(Math.floorMod(edge.getX()+edge.getZ(),7)==0){
-                    put(edge.below(2),BRICK);
-                    put(edge.above(2),PILLAR);put(edge.above(3),ROD);
+                    if(!city||blocks.getOrDefault(edge.below(2),AIR).isAir())put(edge.below(2),BRICK);
+                    if(!city){put(edge.above(2),PILLAR);put(edge.above(3),ROD);}
                 }
             }
             // Final shaft pass: ladder at EVERY Y, including the high floor and the
@@ -504,18 +616,19 @@ public final class HarvestSite {
         }
     }
     public static Model create(EndPlan.Whale w){return create(w,true);}
-    // Baseline retained for deterministic regression of the architectural overlay.
+    // Baseline retained for deterministic comparison with pre-city architecture.
     public static Model create(EndPlan.Whale w,boolean cityStyle){
         var nodes=nodes(w);var b=new Builder();
-        for(var n:nodes){b.deck(n);b.details(n,w.salt());b.access.add(Builder.gate(n).above());}
+        b.city=cityStyle;
+        for(var n:nodes){
+            if(cityStyle)b.cityNode(n);else{b.deck(n);b.details(n,w.salt());}
+            b.access.add(Builder.gate(n).above());
+        }
         for(int i=1;i<7;i++)b.link(nodes.get(i-1),nodes.get(i));
         for(int i=7;i<nodes.size();i++)b.link(nodes.get(i-6),nodes.get(i));
+        if(cityStyle)b.cityConnections(nodes);
         b.circulation();
-        b.essentialFurnishings(nodes);
-        if(cityStyle){
-            var baseline=new Model(nodes,Map.of(),bounds(w),Map.copyOf(b.blocks),List.copyOf(b.shafts),List.copyOf(b.access),Set.copyOf(b.walk));
-            HarvestCityStyle.apply(b.blocks,b.reserved.keySet(),baseline);
-        }
+        if(cityStyle)b.cityFurnishings(nodes);else b.essentialFurnishings(nodes);
         var chunks=new HashMap<Long,List<Voxel>>();
         for(var e:b.blocks.entrySet()){
             var p=e.getKey();chunks.computeIfAbsent(key(p.getX()>>4,p.getZ()>>4),ignored->new ArrayList<>()).add(new Voxel(p,e.getValue()));

@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.properties.Half;
 public final class HarvestCityStyle {
     private HarvestCityStyle(){}
     public record Part(int width,int height,int depth,List<HarvestSite.Voxel> blocks){}
-    private static final List<String> NAMES=List.of("base_floor","base_roof","second_roof","bridge_piece","bridge_end","tower_top");
+    private static final List<String> NAMES=List.of("base_floor","base_roof","second_floor_1","second_roof","third_floor_1","third_roof","bridge_piece","bridge_end","tower_base","tower_piece","tower_top");
     private static final class Library {
         static final Map<String,Part> PARTS=load();
     }
@@ -63,145 +63,103 @@ public final class HarvestCityStyle {
     }
     private static final BlockState PURPUR=Blocks.PURPUR_BLOCK.defaultBlockState(), BRICK=Blocks.END_STONE_BRICKS.defaultBlockState(),
         PILLAR=Blocks.PURPUR_PILLAR.defaultBlockState(), AIR=Blocks.AIR.defaultBlockState();
-    private static boolean masonry(BlockState s){return s.is(Blocks.PURPUR_BLOCK)||s.is(Blocks.END_STONE_BRICKS)||s.is(Blocks.PURPUR_PILLAR);}
-    /** The protected set includes every existing reachable foot/head and floor,
-     * plus the explicit route/shaft mask. Do not replace furniture or its supports. */
-    private static final class Editor {
-        final Map<BlockPos,BlockState> blocks;
-        final Set<BlockPos> protectedCells;
-        final HarvestSite.Bounds bounds;
-        Editor(Map<BlockPos,BlockState> blocks,Set<BlockPos> reserved,HarvestSite.Model baseline){
-            this.blocks=blocks;bounds=baseline.bounds();protectedCells=new HashSet<>(reserved);
-            for(var q:baseline.reachable()){
-                protectedCells.add(q);protectedCells.add(q.above());protectedCells.add(q.below());
-            }
-            for(var e:blocks.entrySet())if(!e.getValue().isAir()&&!masonry(e.getValue())){
-                protectedCells.add(e.getKey());protectedCells.add(e.getKey().below());
-            }
+    private static boolean fullFloor(BlockState s){return s.is(Blocks.PURPUR_BLOCK)||s.is(Blocks.END_STONE_BRICKS)||s.is(Blocks.PURPUR_PILLAR);}
+    /** Determine the walkable room-floor datum from the actual template.
+     * Largest solid interior layer, excluding the upper half of the piece. */
+    public static int floorLevel(Part part){
+        int best=0,count=-1;
+        for(int y=0;y<=part.height()/2;y++){
+            int n=0;
+            for(var v:part.blocks())if(v.pos().getY()==y&&fullFloor(v.state())
+                &&v.pos().getX()>0&&v.pos().getX()<part.width()-1
+                &&v.pos().getZ()>0&&v.pos().getZ()<part.depth()-1)n++;
+            if(n>count){count=n;best=y;}
         }
-        boolean put(BlockPos p,BlockState s,boolean replace){
-            if(p.getX()<bounds.minX()||p.getX()>bounds.maxX()||p.getY()<bounds.minY()||p.getY()>bounds.maxY()
-                ||p.getZ()<bounds.minZ()||p.getZ()>bounds.maxZ()||protectedCells.contains(p))return false;
-            var old=blocks.getOrDefault(p,AIR);
-            if(!old.isAir()&&(!replace||!masonry(old)))return false;
-            blocks.put(p,s);return true;
-        }
-        void stamp(String name,BlockPos center,Rotation rotation,int low,int high,boolean replace){
-            var part=parts().get(name);
-            for(var v:part.blocks()){
-                var p=v.pos();
-                if(p.getY()<low||p.getY()>high)continue;
-                int x=p.getX()-part.width()/2,z=p.getZ()-part.depth()/2;
-                int tx=x,tz=z;
-                switch(rotation){
-                    case CLOCKWISE_90 -> {tx=-z;tz=x;}
-                    case CLOCKWISE_180 -> {tx=-x;tz=-z;}
-                    case COUNTERCLOCKWISE_90 -> {tx=z;tz=-x;}
-                    default -> {}
-                }
-                put(center.offset(tx,p.getY()-low,tz),v.state().rotate(rotation),replace);
-            }
-        }
-        void hut(BlockPos center){
-            // Reuse real base-floor facade above the deck. Preserve doors,
-            // furniture and usable room air rather than importing entity markers.
-            var base=parts().get("base_floor");
-            for(var v:base.blocks()){
-                var p=v.pos();int x=p.getX()-base.width()/2,z=p.getZ()-base.depth()/2;
-                if(p.getY()<1||p.getY()>4)continue;
-                if(Math.abs(x)<3&&Math.abs(z)<3)continue;
-                if(z>=3&&Math.abs(x)<=1)continue;
-                var dest=center.offset(x,p.getY(),z);
-                if(!masonry(blocks.getOrDefault(dest,AIR)))continue;
-                put(dest,v.state(),true);
-            }
-            // Existing side openings use the canonical city glazing rather than bars.
-            for(int x:new int[]{-4,4})for(int z=-2;z<=2;z++)for(int y=2;y<=3;y++){
-                var dest=center.offset(x,y,z);
-                if(blocks.getOrDefault(dest,AIR).is(Blocks.IRON_BARS)&&!protectedCells.contains(dest))
-                    blocks.put(dest,Blocks.MAGENTA_STAINED_GLASS.defaultBlockState());
-            }
-            // Full vanilla roof, centered over the existing room.
-            stamp("base_roof",center.above(5),Rotation.NONE,0,parts().get("base_roof").height()-1,true);
-        }
-        void underDeck(HarvestSite.Node n){
-            // Tiered End City plinths and inverted stair eaves. Open undersides
-            // keep the extraction platform distinct from the whale.
-            var c=n.center();
-            for(int u=-n.rx()+1;u<=n.rx()-1;u++)for(int side:new int[]{-1,1}){
-                int v=side*n.rz();
-                var dir=side<0?Direction.SOUTH:Direction.NORTH;
-                put(c.offset(u,-1,v),PURPUR,true);
-                put(c.offset(u,-2,v),Blocks.PURPUR_STAIRS.defaultBlockState().setValue(StairBlock.FACING,dir).setValue(StairBlock.HALF,Half.TOP),true);
-                if(Math.floorMod(u,4)==0){
-                    put(c.offset(u,-3,v-side),PILLAR,true);
-                    put(c.offset(u,-4,v-side*2),BRICK,false);
-                }
-            }
-            for(int v=-n.rz()+1;v<=n.rz()-1;v++)for(int side:new int[]{-1,1}){
-                int u=side*n.rx();
-                var dir=side<0?Direction.EAST:Direction.WEST;
-                put(c.offset(u,-1,v),PURPUR,true);
-                put(c.offset(u,-2,v),Blocks.PURPUR_STAIRS.defaultBlockState().setValue(StairBlock.FACING,dir).setValue(StairBlock.HALF,Half.TOP),true);
-                if(Math.floorMod(v,4)==0){
-                    put(c.offset(u-side,-3,v),PILLAR,true);
-                    put(c.offset(u-side*2,-4,v),BRICK,false);
-                }
-            }
-        }
-        void bridgeSkin(Set<BlockPos> walk){
-            // Borrow the actual bridge piece's masonry cross-section. Existing
-            // protected walking surfaces are not touched. Exterior repeated
-            // sections are adapted to arbitrary lengths and right-angle joins.
-            var part=parts().get("bridge_piece");
-            for(var floor:walk)for(var dir:Direction.Plane.HORIZONTAL){
-                var edge=floor.relative(dir);
-                if(walk.contains(edge))continue;
-                if(!masonry(blocks.getOrDefault(edge,AIR)))continue;
-                int phase=Math.floorMod(dir.getAxis()==Direction.Axis.X?edge.getZ():edge.getX(),part.depth());
-                for(var v:part.blocks()){
-                    var p=v.pos();
-                    if(p.getZ()!=phase||p.getX()!=0&&p.getX()!=part.width()-1||p.getY()>1)continue;
-                    Rotation r=dir.getAxis()==Direction.Axis.X?Rotation.NONE:Rotation.CLOCKWISE_90;
-                    put(edge.below(1+p.getY()),v.state().rotate(r),true);
-                }
-            }
-        }
-        void shaftTrim(HarvestSite.Shaft s){
-            // End City tower proportions applied around, never inside, a continuous ladder.
-            for(int y=s.low();y<=s.high();y++){
-                for(int z:new int[]{-2,2}){
-                    put(new BlockPos(s.x()+2,y,s.z()+z),Math.floorMod(y-s.low(),6)==0?PURPUR:PILLAR,false);
-                    if(Math.floorMod(y-s.low(),6)==0)
-                        put(new BlockPos(s.x()+1,y,s.z()+z),PURPUR,true);
-                }
-            }
-            var top=parts().get("tower_top");
-            // Actual tower crown above the ladder, with its lower slice omitted
-            // if it would interfere with the headroom of the top landing.
-            stamp("tower_top",new BlockPos(s.x()+1,s.high()+3,s.z()),Rotation.NONE,Math.max(0,top.height()-4),top.height()-1,false);
+        return best;
+    }
+    public record Room(String name,BlockPos origin,BlockPos center,int floor,int width,int depth,int height) {
+        public boolean containsXZ(BlockPos p){
+            return p.getX()>=origin.getX()&&p.getX()<origin.getX()+width&&p.getZ()>=origin.getZ()&&p.getZ()<origin.getZ()+depth;
         }
     }
-    public static void apply(Map<BlockPos,BlockState> blocks,Set<BlockPos> reserved,HarvestSite.Model baseline){
-        var ed=new Editor(blocks,reserved,baseline);
-        for(var n:baseline.nodes()){
-            var c=n.center();ed.underDeck(n);
-            if(n.role()==HarvestSite.Role.CAMP){
-                ed.hut(c.offset(-7,0,-4));ed.hut(c.offset(7,0,-4));
-            }else if(n.role()==HarvestSite.Role.SKULL||n.role()==HarvestSite.Role.RIB||n.role()==HarvestSite.Role.TAIL){
-                // Canopies: borrow the roof silhouette directly over workspaces,
-                // and add local pillars instead of enclosing the specimen in a tower.
-                var center=c.offset(-1,0,-2);
-                for(int x:new int[]{-3,3})for(int z:new int[]{-3,3})for(int y=1;y<=4;y++)
-                    ed.put(center.offset(x,y,z),PILLAR,false);
-                ed.stamp(n.role()==HarvestSite.Role.SKULL?"second_roof":"base_roof",center.above(5),Rotation.NONE,0,3,false);
-            }
-            // Vanilla entrance arch pieces framing major platform access. Only
-            // upper/side voxels outside the established passage can be placed.
-            if(n.role()==HarvestSite.Role.CAMP||n.role()==HarvestSite.Role.SKULL||n.role()==HarvestSite.Role.TAIL)
-                ed.stamp("bridge_end",c.offset(0,1,n.rz()-1),Rotation.NONE,0,parts().get("bridge_end").height()-1,false);
+    /** Whole native building module. Only the mining opening and a straight internal
+     * aisle are modified later by the circulation layer. Interior void is explicit,
+     * preventing the surrounding fossil from filling the room. */
+    public static Room room(Map<BlockPos,BlockState> blocks,Set<BlockPos> floors,BlockPos center,String name,String roof){
+        var part=parts().get(name);int datum=floorLevel(part);
+        var origin=center.offset(-part.width()/2,-datum,-part.depth()/2);
+        for(int x=0;x<part.width();x++)for(int z=0;z<part.depth();z++)
+            for(int y=0;y<part.height();y++)blocks.put(origin.offset(x,y,z),AIR);
+        for(var v:part.blocks())blocks.put(origin.offset(v.pos()),v.state());
+        // The imported floor is authoritative. Infill vanilla staircase apertures on
+        // this storey only, since mining circulation enters horizontally.
+        for(int x=1;x<part.width()-1;x++)for(int z=1;z<part.depth()-1;z++){
+            var p=origin.offset(x,datum,z);
+            if(!fullFloor(blocks.getOrDefault(p,AIR)))blocks.put(p,PURPUR);
+            floors.add(p);
         }
-        ed.bridgeSkin(baseline.walk());
-        for(var s:baseline.shafts())ed.shaftTrim(s);
+        var cap=parts().get(roof);
+        var capOrigin=new BlockPos(center.getX()-cap.width()/2,origin.getY()+part.height()-1,center.getZ()-cap.depth()/2);
+        for(var v:cap.blocks())blocks.put(capOrigin.offset(v.pos()),v.state());
+        return new Room(name,origin,center,center.getY(),part.width(),part.depth(),part.height());
+    }
+    /** A native bridge cross-section across a three-wide route. Full segments are
+     * assembled one longitudinal slice at a time, including deck and rail profiles. */
+    public static void bridges(Map<BlockPos,BlockState> blocks,Set<BlockPos> walk,Set<BlockPos> roomFloors){
+        var part=parts().get("bridge_piece");int datum=floorLevel(part);
+        for(var q:walk){
+            if(roomFloors.contains(q))continue;
+            // True centerline cells only. At turns use the union of both axes;
+            // the circulation pass removes all internal railings.
+            for(boolean alongZ:new boolean[]{true,false}){
+                int sx=alongZ?1:0,sz=alongZ?0:1;
+                int dx=alongZ?0:1,dz=alongZ?1:0;
+                if(!walk.contains(q.offset(sx,0,sz))||!walk.contains(q.offset(-sx,0,-sz))
+                    ||!walk.contains(q.offset(dx,0,dz))||!walk.contains(q.offset(-dx,0,-dz)))continue;
+                if(walk.contains(q.offset(sx*2,0,sz*2))&&walk.contains(q.offset(-sx*2,0,-sz*2)))continue;
+                int phase=Math.floorMod(alongZ?q.getZ():q.getX(),part.depth());
+                for(var v:part.blocks()){
+                    var p=v.pos();if(p.getZ()!=phase)continue;
+                    int across=p.getX()-part.width()/2;
+                    var dest=q.offset(sx*across,p.getY()-datum,sz*across);
+                    if(roomFloors.contains(new BlockPos(dest.getX(),q.getY(),dest.getZ())))continue;
+                    blocks.put(dest,v.state().rotate(alongZ?Rotation.NONE:Rotation.COUNTERCLOCKWISE_90));
+                }
+            }
+        }
+    }
+    /** Actual base, repeated tower body and crown, fitted to the ladder shaft.
+     * All native stair/ladder conflicts are resolved by the final access mask.
+     * Keep structural module blocks away from existing rooms and the other shafts. */
+    public static void tower(Map<BlockPos,BlockState> blocks,HarvestSite.Shaft shaft,Set<BlockPos> roomFloors){
+        var base=parts().get("tower_base");var middle=parts().get("tower_piece");var top=parts().get("tower_top");
+        int cx=shaft.x()+1,cz=shaft.z();
+        stampTower(blocks,roomFloors,base,cx,shaft.low()-Math.min(2,floorLevel(base)),cz,shaft.high()+2);
+        int stride=Math.max(1,middle.height()-1);
+        for(int y=shaft.low()+2;y<shaft.high();y+=stride)
+            stampTower(blocks,roomFloors,middle,cx,y,cz,shaft.high()+2);
+        stampTower(blocks,roomFloors,top,cx,shaft.high()+1,cz,shaft.high()+top.height()+1);
+    }
+    private static void stampTower(Map<BlockPos,BlockState> blocks,Set<BlockPos> roomFloors,Part part,int x,int y,int z,int ceiling){
+        for(var v:part.blocks()){
+            var p=v.pos();var q=new BlockPos(x+p.getX()-part.width()/2,y+p.getY(),z+p.getZ()-part.depth()/2);
+            if(q.getY()>ceiling)continue;
+            boolean room=false;
+            for(int dy=-10;dy<=5;dy++)if(roomFloors.contains(q.offset(0,dy,0))){room=true;break;}
+            if(!room)blocks.put(q,v.state());
+        }
+    }
+    /** Anchor arch at the room entrance, oriented along the south-facing approach. */
+    public static void entrance(Map<BlockPos,BlockState> blocks,Room room){
+        var p=parts().get("bridge_end");int datum=floorLevel(p);
+        int z=room.origin().getZ()+room.depth()-1;
+        // Orient native bridge end so the interior runs into the room.
+        for(var v:p.blocks()){
+            var q=v.pos();
+            var dest=new BlockPos(room.center().getX()+q.getX()-p.width()/2,
+                room.floor()+q.getY()-datum,z+q.getZ());
+            // The door and floor are deliberately owned by circulation, not the arch.
+            if(dest.getY()>=room.floor()-2&&dest.getY()<=room.floor()+5)blocks.put(dest,v.state());
+        }
     }
 }
