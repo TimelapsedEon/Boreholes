@@ -34,7 +34,7 @@ public final class BoreholeLocator {
             boolean teleport=action.equals("teleport");
             var command=Commands.literal(action);
             for(String kind:List.of("cenote","shaft","any","giant_cenote","giant_shaft","crater","caldera",
-                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside","nether_heart","hell_geode","forsaken_causeway","nether_spine")) {
+                "caldera_lava","caldera_dry","tepui","ribcage","ribcage_dorsal","ribcage_lateral","ribcage_ventral","ribcage_hillside","nether_heart","hell_geode","forsaken_causeway","nether_spine","underrange","stasis_explosion","void_cetacean")) {
                 int defaultRadius=8192;
                 command.then(Commands.literal(kind).executes(c->locate(c.getSource(),kind,defaultRadius,teleport))
                     .then(Commands.argument("radius",IntegerArgumentType.integer(51,16384))
@@ -57,6 +57,7 @@ public final class BoreholeLocator {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported")); return 0;
         }
         if(isNether(kind)) return NetherLocator.locate(source,kind,radius,generator,teleport);
+        if(List.of("underrange","stasis_explosion","void_cetacean").contains(kind)) return EndLocator.locate(source,kind,radius,generator,teleport);
         if(!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
             source.sendFailure(Component.translatable("commands.boreholes.unsupported"));return 0;
         }

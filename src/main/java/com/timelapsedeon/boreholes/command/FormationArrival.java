@@ -37,9 +37,9 @@ final class FormationArrival {
         if(!level.getWorldBorder().isWithinBounds(new BlockPos(x,0,z))) {
             source.sendFailure(Component.translatable("commands.boreholes.no_arrival"));return 0;
         }
-        if(level.dimension().equals(Level.NETHER)){
+        if(level.dimension().equals(Level.NETHER)||level.dimension().equals(Level.END)){
             if(!player.isSpectator()){
-                source.sendFailure(Component.translatable("commands.boreholes.nether_spectator"));return 0;
+                source.sendFailure(Component.translatable(level.dimension().equals(Level.END)?"commands.boreholes.end_spectator":"commands.boreholes.nether_spectator"));return 0;
             }
             level.getChunk(x>>4,z>>4);
             player.teleportTo(x+.5,Math.max(level.getMinBuildHeight()+1,

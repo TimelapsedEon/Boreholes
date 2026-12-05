@@ -20,6 +20,7 @@ public final class Boreholes {
         CARVERS.register("excavation", BoreholeCarver::new);
         FEATURES.register("surface_formation", com.timelapsedeon.boreholes.worldgen.SurfaceFormationFeature::new);
         FEATURES.register("nether_formation", com.timelapsedeon.boreholes.worldgen.nether.NetherFeature::new);
+        FEATURES.register("end_formation", com.timelapsedeon.boreholes.worldgen.end.EndFeature::new);
         FEATURES.register("ribcage", com.timelapsedeon.boreholes.worldgen.fossil.RibcageFeature::new);
     }
 
